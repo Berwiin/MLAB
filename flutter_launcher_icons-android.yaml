@@ -1,0 +1,5 @@
+# Ikona pro Android (pouziva build_apk.sh), iOS ma svoji v pubspec.yaml
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/icon.png"

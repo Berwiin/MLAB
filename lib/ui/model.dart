@@ -1,0 +1,1291 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
+import 'package:subject_mask/subject_mask.dart';
+
+import '../engine/algos.dart';
+import '../engine/edits.dart';
+import '../engine/grade.dart';
+import '../engine/frame.dart';
+import '../engine/fx.dart';
+import '../engine/looks.dart';
+import '../engine/palettes.dart';
+import '../engine/pipeline.dart';
+import '../media/media.dart';
+import '../media/render_worker.dart';
+import 'text_render.dart';
+
+class _ExtractJob {
+  final Frame f;
+  final int count;
+  const _ExtractJob(this.f, this.count);
+}
+
+List<int> _extractJob(_ExtractJob j) {
+  final small = resizeBox(j.f, 48, clampInt((48 * j.f.h / j.f.w).round(), 1, 4096));
+  return extractPalette(small.rgba, j.count);
+}
+
+class HistoryItem {
+  final String id;
+  final File source;
+  final bool isVideo;
+  final Uint8List? thumb;
+  final int tool; // ve kterem nastroji MLAB vznikla
+  HistoryItem({required this.id, required this.source, required this.isVideo, this.thumb, this.tool = 0});
+}
+
+class UserPreset {
+  final String name;
+  final Params params;
+  UserPreset(this.name, this.params);
+}
+
+class EditorModel extends ChangeNotifier {
+  // cisty zacatek: zadne efekty, uzivatel jde postupne barvy, styl, upravy, orez, efekty
+  Params p = Params();
+
+  Uint8List? stillBytes; // puvodni soubor fotky
+  VideoInfo? video;
+  Frame? _src; // zdroj pro nahled
+  Uint8List? originalPng;
+  /// Hlavni nahled jako obrazek pro GPU (bez PNG, kvuli rychlosti).
+  ui.Image? previewImage;
+  int previewW = 0;
+  int previewH = 0;
+
+  /// Vrstva vybrana na platne (zelenym ramem), da se tahat a menit dvema prsty.
+  String? selLayer;
+
+  final _worker = RenderWorker();
+  Frame? _sentSrc;
+  String? _sentExtrasSig;
+  bool _rendering = false;
+  bool _renderAgain = false;
+
+  int scrubMs = 0;
+  bool busy = false;
+  bool showOriginal = false;
+  bool playing = false;
+  int animIndex = 0;
+  String? error;
+  List<UserPreset> userPresets = [];
+  List<Uint8List>? algoThumbs;
+  List<Uint8List>? fxThumbs;
+  List<Uint8List>? paletteThumbs;
+  List<Uint8List>? lookThumbs; // filmove vzhledy (GRAIN, INFRA, FILM)
+
+  /// Nastroj, ve kterem se otevre dalsi nova fotka nebo video.
+  int activeTool = 0;
+
+  List<Uint8List>? editThumbs; // nahledy hotovych uprav (GRAIN)
+  String? _editKey;
+  bool _editBusy = false;
+
+  DateTime? captureDate; // datum porizeni fotky z EXIF
+  Frame? _lastFrame; // posledni nahled pro kapatko
+  void Function(int color)? pickColor; // kapatko: dalsi klepnuti do obrazku vybere barvu
+
+  bool compare = false; // porovnani pred a po
+  double compareX = 0.5;
+  Uint8List? compareImage;
+  String? _compareKey;
+
+  bool grainDark = false; // GRAIN v tmavem vzhledu
+  final Map<int, Params> _lastEdits = {}; // posledni uprava v kazdem nastroji
+  List<List<Uint8List>>? animThumbs;
+  bool _animDirty = true;
+  bool _animBusy = false;
+  Set<String> favorites = {}; // klice typu pal:3, fx:glow, algo:5, anim:6
+  Set<String> favOnly = {}; // kategorie, kde je zapnuty filtr Oblibene
+  bool hideHoldHint = false; // uzivatel zvolil Uz neukazovat
+  bool showHoldHint = false;
+  int styleView = 0; // 0 = celkovy styl, 1 = masky
+  List<HistoryItem> history = [];
+  String? _currentId;
+
+  int _token = 0;
+  Timer? _scrubTimer;
+  Timer? _saveTimer;
+  Timer? _play;
+  Timer? _thumbTimer;
+  int _thumbToken = 0;
+
+  final List<Params> _undo = [];
+  final List<Params> _redo = [];
+  DateTime _lastEdit = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get hasSource => _src != null;
+  bool get isVideo => video != null;
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
+
+  EditorModel() {
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _loadPrefs();
+    await _loadLastEdits();
+    await _loadFavs();
+    await _loadPresets();
+    await _loadHistory();
+  }
+
+  // ----- zdroj -----
+
+  void _resetForNew() {
+    // cisty zacatek v aktivnim nastroji, filmove nastroje bez ditheru a v plnem rozliseni
+    p = Params(tool: activeTool, pixelSize: activeTool == 0 ? 3 : 1);
+    _undo.clear();
+    _redo.clear();
+    _lastEdit = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  Future<void> loadImage(Uint8List bytes, {String? historyId}) async {
+    if (historyId == null) _resetForNew();
+    if (historyId == null) _clearScene();
+    _stopPlay();
+    video = null;
+    _clearThumbs();
+    await _guard(() async {
+      stillBytes = bytes;
+      captureDate = _exifDate(bytes);
+      _src = await compute(decodeToFrame, DecodeJob(bytes, 1400));
+      originalPng = await compute(encodePngFrame, _src!);
+      _clearPreview();
+      animIndex = 0;
+      showHoldHint = !hideHoldHint;
+      _currentId = historyId ?? await _newHistory(bytes: bytes);
+    });
+    await render();
+  }
+
+  Future<void> loadVideo(String path, {String? historyId}) async {
+    if (historyId == null) _resetForNew();
+    if (historyId == null) _clearScene();
+    _stopPlay();
+    stillBytes = null;
+    _clearThumbs();
+    await _guard(() async {
+      var src = path;
+      if (historyId == null) {
+        _currentId = await _newHistory(videoPath: path);
+        final copied = await _historySource(_currentId!);
+        if (copied != null) src = copied.path;
+      } else {
+        _currentId = historyId;
+      }
+      final info = await probeVideo(src);
+      video = info;
+      scrubMs = 0;
+      await _grabPreviewFrame();
+    });
+    await render();
+  }
+
+  /// Zavre aktualni fotku a vrati se na uvodni obrazovku s historii.
+  Future<void> closeSource() async {
+    _token++;
+    selLayer = null;
+    pickColor = null;
+    compare = false;
+    compareImage = null;
+    _compareKey = null;
+    _stopPlay();
+    await _rememberLastEdit();
+    await _saveLast();
+    _src = null;
+    video = null;
+    stillBytes = null;
+    _clearPreview();
+    originalPng = null;
+    error = null;
+    _currentId = null;
+    _clearThumbs();
+    notifyListeners();
+    await _loadHistory();
+  }
+
+  void _clearThumbs() {
+    _thumbToken++;
+    algoThumbs = null;
+    fxThumbs = null;
+    paletteThumbs = null;
+    lookThumbs = null;
+    editThumbs = null;
+    _editKey = null;
+    animThumbs = null;
+    _animDirty = true;
+  }
+
+  Future<void> _grabPreviewFrame() async {
+    final v = video!;
+    final f = await grabVideoFrame(v.path, scrubMs, 900);
+    if (f == null) throw Exception('Snímek z videa se nepodařilo načíst');
+    _src = f;
+    originalPng = await compute(encodePngFrame, f);
+  }
+
+  Future<void> scrubTo(int ms) async {
+    if (video == null) return;
+    scrubMs = ms;
+    notifyListeners();
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(milliseconds: 250), () async {
+      await _guard(_grabPreviewFrame);
+      await render();
+    });
+  }
+
+  Future<void> _guard(Future<void> Function() f) async {
+    error = null;
+    busy = true;
+    notifyListeners();
+    try {
+      await f();
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  // ----- parametry a historie -----
+
+  void _snapshot({bool force = false}) {
+    final now = DateTime.now();
+    if (force || now.difference(_lastEdit) > const Duration(milliseconds: 800)) {
+      _undo.add(p.clone());
+      if (_undo.length > 60) _undo.removeAt(0);
+      _redo.clear();
+    }
+    _lastEdit = now;
+  }
+
+  void change(void Function(Params) edit, {bool instant = false}) {
+    _snapshot();
+    edit(p);
+    notifyListeners();
+    _scheduleSave();
+    // bez cekani: nahled se pocita hned a prubezne, zmeny behem vypoctu se slouci
+    render();
+  }
+
+  void setParams(Params np) {
+    _snapshot(force: true);
+    p = np;
+    notifyListeners();
+    _scheduleSave();
+    render();
+  }
+
+  void undo() {
+    if (_undo.isEmpty) return;
+    _redo.add(p.clone());
+    p = _undo.removeLast();
+    _lastEdit = DateTime.fromMillisecondsSinceEpoch(0);
+    notifyListeners();
+    _scheduleSave();
+    render();
+  }
+
+  void redo() {
+    if (_redo.isEmpty) return;
+    _undo.add(p.clone());
+    p = _redo.removeLast();
+    _lastEdit = DateTime.fromMillisecondsSinceEpoch(0);
+    notifyListeners();
+    _scheduleSave();
+    render();
+  }
+
+  /// Prubezne vykreslovani: vzdy jen jeden vypocet najednou. Kdyz se mezitim neco zmeni,
+  /// spocita se hned potom jen posledni stav. Pri tahani posuvniku nebo textu tak nahled
+  /// stiha za prstem misto cekani na pusteni.
+  Future<void> render() async {
+    if (_src == null) return;
+    _stopPlay(); // stara smycka uz neodpovida nastaveni
+    if (_rendering) {
+      _renderAgain = true;
+      return;
+    }
+    _rendering = true;
+    busy = true;
+    notifyListeners();
+    var ok = false;
+    try {
+      do {
+        _renderAgain = false;
+        final src = _src;
+        if (src == null) break;
+        final my = ++_token;
+        await _prepareScene();
+        if (!identical(src, _sentSrc)) {
+          await _worker.setSource(src);
+          _sentSrc = src;
+        }
+        final sig = _extrasSig();
+        if (sig != _sentExtrasSig) {
+          await _worker.setExtras(extras);
+          _sentExtrasSig = sig;
+        }
+        final f = await _worker.render(p.clone(),
+            outW: 900, index: animIndex, time: animIndex / 10.0, phase: (animIndex % 24) / 24.0);
+        if (my != _token) continue;
+        _lastFrame = f;
+        _setPreview(await _toImage(f), f.w, f.h);
+        error = null;
+        ok = true;
+        notifyListeners();
+      } while (_renderAgain);
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      _rendering = false;
+      busy = false;
+      notifyListeners();
+    }
+    if (ok) {
+      _scheduleThumbs();
+      _scheduleSave();
+      _scheduleLoop();
+      if (compare) _refreshCompare();
+    }
+  }
+
+  String _extrasSig() {
+    final b = StringBuffer('${identityHashCode(subjectMask)}');
+    _bitmaps.forEach((k, v) => b.write('|$k:${identityHashCode(v.rgba)}'));
+    return b.toString();
+  }
+
+  static Future<ui.Image> _toImage(Frame f) {
+    final c = Completer<ui.Image>();
+    ui.decodeImageFromPixels(f.rgba, f.w, f.h, ui.PixelFormat.rgba8888, c.complete);
+    return c.future;
+  }
+
+  void _setPreview(ui.Image? img, int w, int h) {
+    final old = previewImage;
+    previewImage = img;
+    previewW = w;
+    previewH = h;
+    // stary obrazek se uvolni az po vykresleni noveho snimku
+    if (old != null) SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  void _clearPreview() => _setPreview(null, 0, 0);
+
+  /// PNG aktualniho nahledu (pro historii a editor masky), kodovane nativne.
+  Future<Uint8List?> previewPng() async {
+    final img = previewImage?.clone();
+    if (img == null) return null;
+    try {
+      final d = await img.toByteData(format: ui.ImageByteFormat.png);
+      return d?.buffer.asUint8List();
+    } finally {
+      img.dispose();
+    }
+  }
+
+  /// Pomer vyska/sirka vrstvy, aby slo nakreslit jeji ram a trefit ji prstem.
+  double layerAspect(SceneLayer l) {
+    switch (l.type) {
+      case 0:
+        return previewW == 0 ? 1 : previewH / previewW;
+      case 1:
+      case 2:
+        final b = _bitmaps[l.id];
+        return (b == null || b.w == 0) ? 0.3 : b.h / b.w;
+      default:
+        return 1;
+    }
+  }
+
+  void selectLayer(String? id) {
+    if (selLayer == id) return;
+    selLayer = id;
+    notifyListeners();
+  }
+
+  // ----- prehravani nahledu animace -----
+
+  // ----- animovana smycka v hlavnim nahledu -----
+
+  /// Predpocitane snimky smycky, kdyz je zapnuta animace.
+  List<Uint8List>? loopFrames;
+  final loopTick = ValueNotifier<int>(0);
+  bool loopPaused = false;
+  int _loopToken = 0;
+  Timer? _loopDebounce;
+
+  /// Animace je zapnuta, ale smycka se jeste pocita.
+  bool get loopLoading => p.animated && loopFrames == null && !loopPaused;
+
+  void togglePlay() {
+    loopPaused = !loopPaused;
+    _startLoopTimer();
+    notifyListeners();
+  }
+
+  void _scheduleLoop() {
+    _loopDebounce?.cancel();
+    if (!p.animated) {
+      _stopPlay();
+      return;
+    }
+    _loopDebounce = Timer(const Duration(milliseconds: 400), _computeLoop);
+  }
+
+  Future<void> _computeLoop() async {
+    final s = _src;
+    if (s == null || !p.animated) return;
+    final my = ++_loopToken;
+    busy = true;
+    notifyListeners();
+    try {
+      final frames = await compute(renderLoop, ThumbJob(s.rgba, s.w, s.h, p.clone(), true, extras: extras));
+      if (my != _loopToken) return;
+      loopFrames = frames;
+      loopTick.value = 0;
+      _startLoopTimer();
+    } catch (_) {
+    } finally {
+      if (my == _loopToken) {
+        busy = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _startLoopTimer() {
+    _play?.cancel();
+    _play = null;
+    playing = loopFrames != null && !loopPaused;
+    if (!playing) return;
+    _play = Timer.periodic(const Duration(milliseconds: 110), (_) {
+      final f = loopFrames;
+      if (f == null || f.isEmpty) return;
+      loopTick.value = (loopTick.value + 1) % f.length;
+    });
+  }
+
+  void _stopPlay() {
+    _loopToken++;
+    _loopDebounce?.cancel();
+    _play?.cancel();
+    _play = null;
+    playing = false;
+    loopFrames = null;
+  }
+
+  void setShowOriginal(bool v) {
+    showOriginal = v;
+    notifyListeners();
+  }
+
+  Future<List<int>?> extractFromSource(int count) async {
+    final s = _src;
+    if (s == null) return null;
+    return compute(_extractJob, _ExtractJob(s, count));
+  }
+
+  void _scheduleThumbs() {
+    _animDirty = true;
+    _thumbTimer?.cancel();
+    _thumbTimer = Timer(const Duration(milliseconds: 700), _computeThumbs);
+  }
+
+  Future<void> _computeThumbs() async {
+    final s = _src;
+    if (s == null) return;
+    final my = ++_thumbToken;
+    try {
+      final res = await compute(renderAllThumbs, ThumbJob(s.rgba, s.w, s.h, p.clone(), true));
+      if (my != _thumbToken) return;
+      if (p.tool == 0) {
+        algoThumbs = res.sublist(0, kAlgos.length);
+        fxThumbs = res.sublist(kAlgos.length, kAlgos.length + kFx.length);
+        paletteThumbs = res.sublist(kAlgos.length + kFx.length);
+      } else {
+        fxThumbs = res.sublist(0, kFx.length);
+        lookThumbs = res.sublist(kFx.length);
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // ----- hotove upravy, kapatko, porovnani, seznam uprav, kod a posledni uprava -----
+
+  /// Nahledy hotovych uprav se pocitaji, az kdyz je otevrena zalozka Edits.
+  void ensureEditThumbs() {
+    final s = _src;
+    if (s == null || _editBusy) return;
+    final key = jsonEncode([p.rot, p.flipH, p.flipV, p.aspect, p.zoom, p.panX, p.panY, p.straighten]);
+    if (key == _editKey && editThumbs != null) return;
+    _editKey = key;
+    _editBusy = true;
+    final my = _thumbToken;
+    compute(renderEditThumbs, ThumbJob(s.rgba, s.w, s.h, p.clone(), true)).then((res) {
+      if (my != _thumbToken) return;
+      editThumbs = res;
+      notifyListeners();
+    }).catchError((_) {}).whenComplete(() => _editBusy = false);
+  }
+
+  /// Hotova uprava na fotku: vyrez, otoceni a vrstvy zustanou.
+  void applyEdit(EditDef e) => setParams(withGeometry(e.build()));
+
+  /// Prenese vyrez, otoceni, vrstvy a nastroj z aktualni upravy.
+  Params withGeometry(Params n) {
+    n
+      ..tool = p.tool
+      ..rot = p.rot
+      ..flipH = p.flipH
+      ..flipV = p.flipV
+      ..aspect = p.aspect
+      ..zoom = p.zoom
+      ..panX = p.panX
+      ..panY = p.panY
+      ..straighten = p.straighten
+      ..scene = p.scene;
+    return n;
+  }
+
+  static DateTime? _exifDate(Uint8List bytes) {
+    try {
+      final ex = img.decodeJpgExif(bytes);
+      if (ex == null) return null;
+      final v = ex.exifIfd[0x9003] ?? ex.imageIfd[0x0132];
+      final m = RegExp(r'(\d{4}):(\d{2}):(\d{2})').firstMatch(v?.toString() ?? '');
+      if (m == null) return null;
+      return DateTime(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Barva v miste obrazku (u, v jsou 0..1), pro kapatko.
+  int? colorAt(double u, double v) {
+    final f = _lastFrame;
+    if (f == null || u < 0 || v < 0 || u > 1 || v > 1) return null;
+    final x = clampInt((u * f.w).floor(), 0, f.w - 1), y = clampInt((v * f.h).floor(), 0, f.h - 1);
+    final i = (y * f.w + x) * 4;
+    return (f.rgba[i] << 16) | (f.rgba[i + 1] << 8) | f.rgba[i + 2];
+  }
+
+  void startPick(void Function(int color) cb) {
+    pickColor = cb;
+    notifyListeners();
+  }
+
+  /// Vrati true, kdyz klepnuti vybralo barvu.
+  bool pickAt(double u, double v) {
+    final cb = pickColor;
+    if (cb == null) return false;
+    pickColor = null;
+    final c = colorAt(u, v);
+    if (c != null) cb(c);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> toggleCompare() async {
+    compare = !compare;
+    notifyListeners();
+    if (compare) await _refreshCompare();
+  }
+
+  void setCompareX(double v) {
+    compareX = v < 0.02 ? 0.02 : (v > 0.98 ? 0.98 : v);
+    notifyListeners();
+  }
+
+  Future<void> _refreshCompare() async {
+    final key = jsonEncode([p.rot, p.flipH, p.flipV, p.aspect, p.zoom, p.panX, p.panY, p.straighten]);
+    if (key == _compareKey && compareImage != null) return;
+    _compareKey = key;
+    compareImage = await sourceViewPng();
+    notifyListeners();
+  }
+
+  /// Seznam pouzitych uprav s moznosti kazdou odebrat (jako seznam uprav v Labbetu).
+  List<(String, void Function())> appliedEdits() {
+    final out = <(String, void Function())>[];
+    void edit(void Function(Params) f) => change(f, instant: true);
+    void val(String label, double v, double def, void Function(Params) reset) {
+      if ((v - def).abs() > 0.004) {
+        out.add(('$label ${v >= def ? '+' : ''}${(v - def).toStringAsFixed(2)}', () => edit(reset)));
+      }
+    }
+
+    if (p.tool != 0 && p.look >= 0) {
+      final looks = looksFor(p.tool);
+      if (p.look < looks.length) {
+        final varName = p.lookVar > 0 ? ' ${kLookVariants[p.lookVar]}' : '';
+        out.add(('Filtr ${looks[p.look].name}$varName ${(p.lookAmount * 100).round()} %', () => edit((x) => x.look = -1)));
+      }
+    }
+    val('Expozice', p.exposure, 0, (x) => x.exposure = 0);
+    val('Kontrast', p.contrast, 0, (x) => x.contrast = 0);
+    val('Jas', p.brightness, 0, (x) => x.brightness = 0);
+    val('Stíny', p.shadows, 0, (x) => x.shadows = 0);
+    val('Světla', p.highlights, 0, (x) => x.highlights = 0);
+    val('Vybledlé', p.fade, 0, (x) => x.fade = 0);
+    val('Teplota', p.temp, 0, (x) => x.temp = 0);
+    val('Odstín', p.tint, 0, (x) => x.tint = 0);
+    val('Sytost', p.saturation, 1, (x) => x.saturation = 1);
+    val('Živost', p.vibrance, 0, (x) => x.vibrance = 0);
+    val('Gama', p.gamma, 1, (x) => x.gamma = 1);
+    val('Posun odstínu', p.hue, 0, (x) => x.hue = 0);
+    val('Ostrost', p.sharpen, 0, (x) => x.sharpen = 0);
+    val('Rozmazání', p.blur, 0, (x) => x.blur = 0);
+    val('Narovnání', p.straighten, 0, (x) => x.straighten = 0);
+    if (p.invert) out.add(('Invertovat', () => edit((x) => x.invert = false)));
+    if (levelsActive(p.lvBlack, p.lvWhite, p.lvMid)) {
+      out.add(('Úrovně', () => edit((x) {
+            x.lvBlack = 0;
+            x.lvWhite = 1;
+            x.lvMid = 1;
+          })));
+    }
+    if (curvesActive(p.curves)) out.add(('Křivky', () => edit((x) => x.curves = identityCurves())));
+    if (hslActive(p.hsl)) out.add(('HSL', () => edit((x) => x.hsl = identityHsl())));
+    if (p.rot != 0 || p.flipH || p.flipV || p.aspect != 0 || (p.zoom - 1).abs() > 0.01 || p.panX != 0 || p.panY != 0) {
+      out.add(('Ořez a otočení', () => edit((x) {
+            x.rot = 0;
+            x.flipH = false;
+            x.flipV = false;
+            x.aspect = 0;
+            x.zoom = 1;
+            x.panX = 0;
+            x.panY = 0;
+          })));
+    }
+    if (p.anim != 0) out.add(('Animace ${kAnimModes[p.anim]}', () => edit((x) => x.anim = 0)));
+    for (var i = 0; i < p.layers.length; i++) {
+      out.add(('Maska stylu ${p.layers[i].name}', () => edit((x) {
+            if (i < x.layers.length) x.layers.removeAt(i);
+          })));
+    }
+    for (var i = 0; i < p.fx.length; i++) {
+      final it = p.fx[i];
+      final extra = '${it.mask.active ? ' (část)' : ''}${it.on ? '' : ' (vypnuto)'}';
+      out.add(('${fxById(it.id).name}$extra', () => edit((x) {
+            if (i < x.fx.length) x.fx.removeAt(i);
+          })));
+    }
+    for (var i = 0; i < p.scene.length; i++) {
+      final l = p.scene[i];
+      final label = l.type == 1 ? 'Text ${l.text}' : (l.name.isEmpty ? kLayerTypes[l.type] : l.name);
+      out.add((label, () => edit((x) {
+            if (i < x.scene.length) x.scene.removeAt(i);
+          })));
+    }
+    return out;
+  }
+
+  /// Odebere vsechny upravy. Fotka, vyrez a u DITHR i styl zustanou.
+  void removeAllEdits() {
+    final n = Params(
+      tool: p.tool,
+      pixelSize: p.tool == 0 ? p.pixelSize : 1,
+      algo: p.algo,
+      palette: p.palette,
+      custom: p.custom,
+      colorsOff: List.of(p.colorsOff),
+    );
+    setParams(withGeometry(n)..scene = []);
+  }
+
+  /// Kod upravy pro sdileni (jako Labbet Link, ale bez serveru): text do schranky.
+  String exportCode() {
+    final q = p.clone()..scene = [];
+    return 'MLAB1:${base64Url.encode(utf8.encode(jsonEncode(q.toJson())))}';
+  }
+
+  /// Vlozi upravu z kodu. Vrati chybu, nebo null kdyz se povedlo.
+  String? importCode(String text) {
+    final i = text.indexOf('MLAB1:');
+    if (i < 0) return 'Ve schránce není kód úpravy MLAB';
+    try {
+      final raw = text.substring(i + 6).trim().split(RegExp(r'\s')).first;
+      final q = Params.fromJson(Map<String, dynamic>.from(jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(raw)))) as Map));
+      final other = q.tool != p.tool;
+      setParams(withGeometry(q));
+      return other ? 'Kód je z jiného nástroje, filtry se mohou lišit' : null;
+    } catch (_) {
+      return 'Kód se nepodařilo přečíst';
+    }
+  }
+
+  bool get hasLastEdit => _lastEdits.containsKey(p.tool);
+
+  /// Pouzije posledni upravu z tohoto nastroje (jako Use last edits v RNI).
+  void useLastEdit() {
+    final q = _lastEdits[p.tool];
+    if (q != null) setParams(withGeometry(q.clone()));
+  }
+
+  Future<void> _rememberLastEdit() async {
+    if (_src == null || appliedEdits().isEmpty) return;
+    final q = p.clone()..scene = [];
+    _lastEdits[p.tool] = q;
+    try {
+      await (await _file('last_edit_${p.tool}.json')).writeAsString(jsonEncode(q.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _loadLastEdits() async {
+    for (var t = 0; t < 4; t++) {
+      try {
+        final f = await _file('last_edit_$t.json');
+        if (await f.exists()) {
+          _lastEdits[t] = Params.fromJson(Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map));
+        }
+      } catch (_) {}
+    }
+  }
+
+  void setGrainDark(bool v) {
+    grainDark = v;
+    _savePrefs();
+    notifyListeners();
+  }
+
+  /// Pohyblive nahledy animaci se pocitaji jen kdyz je otevrena zalozka Animace.
+  void ensureAnimThumbs() {
+    final s = _src;
+    if (!_animDirty || _animBusy || s == null) return;
+    _animDirty = false;
+    _animBusy = true;
+    compute(renderAnimThumbs, ThumbJob(s.rgba, s.w, s.h, p.clone(), true)).then((res) {
+      animThumbs = [
+        for (var a = 0; a < kAnimModes.length; a++)
+          res.sublist(a * kAnimThumbFrames, (a + 1) * kAnimThumbFrames)
+      ];
+      notifyListeners();
+    }).catchError((_) {}).whenComplete(() => _animBusy = false);
+  }
+
+  /// Nahodny mix jako tlacitko Mosh v MOSH: nahodna paleta, styl a 1 az 3 efekty.
+  /// Zamknute efekty zustanou beze zmeny.
+  void randomMix() {
+    final r = Random();
+    change((x) {
+      if (x.tool == 0) {
+        x.palette = r.nextInt(kPalettes.length);
+        x.custom = null;
+        x.colorsOff = [];
+        x.algo = r.nextInt(kAlgos.length);
+        x.pixelSize = 2 + r.nextDouble() * 4;
+      } else {
+        x.look = r.nextInt(looksFor(x.tool).length);
+        x.lookAmount = 1;
+      }
+      final kept = x.fx.where((e) => e.locked).toList();
+      final kinds = x.tool == 0 ? ['fx', 'glitch'] : ['film', 'texture'];
+      final pool = kFx
+          .where((d) => !kept.any((k) => k.id == d.id) && kinds.any((k) => fxInKind(d, k)) && d.id != 'date')
+          .toList()
+        ..shuffle(r);
+      final added = [
+        for (final d in pool.take(1 + r.nextInt(3)))
+          FxItem(d.id, params: {
+            for (final sp in d.params)
+              sp.key: sp.divisions == 1
+                  ? r.nextInt(2).toDouble()
+                  : sp.min + (sp.max - sp.min) * (0.2 + 0.6 * r.nextDouble())
+          })
+      ];
+      x.fx = [...kept, ...added];
+    }, instant: true);
+  }
+
+  // ----- vrstvy a objekt -----
+
+  /// Maska objektu zarovnana se zdrojem (pred otocenim a orezem), 255 = objekt.
+  Uint8List? subjectMask;
+  int subjectW = 0;
+  int subjectH = 0;
+  final Map<String, SceneBitmap> _bitmaps = {};
+  final Map<String, String> _textKeys = {};
+
+  SceneExtras get extras =>
+      SceneExtras(subject: subjectMask, sw: subjectW, sh: subjectH, bitmaps: Map.of(_bitmaps));
+
+  bool get hasSubject => subjectMask != null;
+
+  void _clearScene() {
+    subjectMask = null;
+    subjectW = 0;
+    subjectH = 0;
+    _bitmaps.clear();
+    _textKeys.clear();
+  }
+
+  String newLayerId() => 'l${DateTime.now().microsecondsSinceEpoch}';
+
+  /// Text se vykresli znovu jen kdyz se zmenil, obrazky se nactou jednou.
+  Future<void> _prepareScene() async {
+    final ids = <String>{};
+    for (final l in p.scene) {
+      ids.add(l.id);
+      if (l.type == 1 && _textKeys[l.id] != l.textKey) {
+        try {
+          _bitmaps[l.id] = await renderTextBitmap(l);
+          _textKeys[l.id] = l.textKey;
+        } catch (_) {}
+      }
+      if (l.type == 2 && !_bitmaps.containsKey(l.id) && l.image.isNotEmpty && _currentId != null) {
+        try {
+          final f = File('${(await _historyDir(_currentId!)).path}/${l.image}');
+          if (await f.exists()) {
+            final fr = await compute(decodeToFrame, DecodeJob(await f.readAsBytes(), 1024));
+            _bitmaps[l.id] = SceneBitmap(fr.rgba, fr.w, fr.h);
+          }
+        } catch (_) {}
+      }
+    }
+    _bitmaps.removeWhere((k, _) => !ids.contains(k));
+  }
+
+  int addSceneLayer(SceneLayer l) {
+    selLayer = l.id;
+    change((x) => x.scene.add(l), instant: true);
+    return p.scene.length - 1;
+  }
+
+  void addTextLayer() => addSceneLayer(SceneLayer(
+      id: newLayerId(), type: 1, name: 'Text', scale: 0.7, y: 0.3, color: 0xFFFFFF, text: 'DITHR'));
+
+  void addStickerLayer(String sticker, String name) => addSceneLayer(SceneLayer(
+      id: newLayerId(), type: 3, name: name, sticker: sticker, scale: 0.3, x: 0.75, y: 0.25));
+
+  void addSubjectLayer() =>
+      addSceneLayer(SceneLayer(id: newLayerId(), type: 0, name: 'Vyříznutý objekt', scale: 1));
+
+  Future<void> addImageLayer(Uint8List bytes) async {
+    final id = _currentId;
+    if (id == null) return;
+    final lid = newLayerId();
+    final name = 'layer_$lid.jpg';
+    try {
+      await File('${(await _historyDir(id)).path}/$name').writeAsBytes(bytes);
+      final fr = await compute(decodeToFrame, DecodeJob(bytes, 1024));
+      _bitmaps[lid] = SceneBitmap(fr.rgba, fr.w, fr.h);
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return;
+    }
+    addSceneLayer(SceneLayer(id: lid, type: 2, name: 'Obrázek', image: name, scale: 0.5));
+  }
+
+  /// Automaticky najde hlavni objekt (Apple Vision). Vrati zpravu pro uzivatele.
+  Future<String> detectSubject() async {
+    final png = originalPng;
+    if (png == null) return 'Nejdřív otevři fotku';
+    busy = true;
+    notifyListeners();
+    try {
+      final r = await SubjectMask.detect(png, maxSide: 512);
+      subjectMask = r.mask;
+      subjectW = r.width;
+      subjectH = r.height;
+      await _saveSubject();
+      render();
+      return r.method == 'osoba' ? 'Nalezena osoba' : 'Objekt nalezen';
+    } on MissingPluginException {
+      return 'Automatický výběr objektu je zatím jen na iPhonu. Jinde ho vyber ručně štětcem.';
+    } on PlatformException catch (e) {
+      return e.message ?? 'Výběr se nepodařil';
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Maska pro rucni upravy. Kdyz zadna neni, vytvori prazdnou ve velikosti fotky (max 512).
+  Uint8List subjectForEditing() {
+    final s = _src;
+    if (subjectMask == null && s != null) {
+      final k = min(1.0, 512 / max(s.w, s.h));
+      subjectW = max(1, (s.w * k).round());
+      subjectH = max(1, (s.h * k).round());
+      return Uint8List(subjectW * subjectH);
+    }
+    return Uint8List.fromList(subjectMask ?? Uint8List(0));
+  }
+
+  Future<void> setSubject(Uint8List? mask) async {
+    subjectMask = mask;
+    if (mask == null) {
+      subjectW = 0;
+      subjectH = 0;
+    }
+    await _saveSubject();
+    render();
+  }
+
+  Future<void> _saveSubject() async {
+    final id = _currentId;
+    if (id == null) return;
+    try {
+      final dir = await _historyDir(id);
+      final f = File('${dir.path}/subject.bin');
+      final meta = File('${dir.path}/subject.json');
+      if (subjectMask == null) {
+        if (await f.exists()) await f.delete();
+        if (await meta.exists()) await meta.delete();
+        return;
+      }
+      await f.writeAsBytes(subjectMask!);
+      await meta.writeAsString(jsonEncode({'w': subjectW, 'h': subjectH}));
+    } catch (_) {}
+  }
+
+  Future<void> _loadSceneFiles(String id) async {
+    try {
+      final dir = await _historyDir(id);
+      final f = File('${dir.path}/subject.bin');
+      final meta = File('${dir.path}/subject.json');
+      if (await f.exists() && await meta.exists()) {
+        final j = jsonDecode(await meta.readAsString()) as Map;
+        subjectW = (j['w'] as num).toInt();
+        subjectH = (j['h'] as num).toInt();
+        final bytes = await f.readAsBytes();
+        subjectMask = bytes.length == subjectW * subjectH ? bytes : null;
+      }
+    } catch (_) {}
+  }
+
+  // ----- napoveda a pohled -----
+
+  void dismissHoldHint({bool forever = false}) {
+    showHoldHint = false;
+    if (forever) {
+      hideHoldHint = true;
+      _savePrefs();
+    }
+    notifyListeners();
+  }
+
+  void setStyleView(int v) {
+    styleView = v;
+    notifyListeners();
+  }
+
+  /// Prida dalsi styl pres masku a vrati jeho index.
+  int addLayer() {
+    change((x) => x.layers.add(StyleLayer(name: 'Maska ${x.layers.length + 1}')), instant: true);
+    return p.layers.length - 1;
+  }
+
+  Future<void> _savePrefs() async {
+    try {
+      await (await _file('dithr_prefs.json'))
+          .writeAsString(jsonEncode({'hideHoldHint': hideHoldHint, 'grainDark': grainDark}));
+    } catch (_) {}
+  }
+
+  Future<void> _loadPrefs() async {
+    try {
+      final f = await _file('dithr_prefs.json');
+      if (!await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      hideHoldHint = (j['hideHoldHint'] as bool?) ?? false;
+      grainDark = (j['grainDark'] as bool?) ?? false;
+    } catch (_) {}
+  }
+
+  // ----- oblibene -----
+
+  bool isFav(String key) => favorites.contains(key);
+
+  void toggleFav(String key) {
+    if (!favorites.remove(key)) favorites.add(key);
+    notifyListeners();
+    _saveFavs();
+  }
+
+  void setFavOnly(String cat, bool v) {
+    if (v) {
+      favOnly.add(cat);
+    } else {
+      favOnly.remove(cat);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _saveFavs() async {
+    try {
+      await (await _file('dithr_favorites.json')).writeAsString(jsonEncode(favorites.toList()));
+    } catch (_) {}
+  }
+
+  Future<void> _loadFavs() async {
+    try {
+      final f = await _file('dithr_favorites.json');
+      if (!await f.exists()) return;
+      favorites = {for (final e in jsonDecode(await f.readAsString()) as List) e as String};
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// Miniatury vsech algoritmu nebo efektu s aktualnim nastavenim.
+  Future<List<Uint8List>?> thumbs({required bool algos}) async {
+    final s = _src;
+    if (s == null) return null;
+    return compute(renderThumbs, ThumbJob(s.rgba, s.w, s.h, p.clone(), algos));
+  }
+
+  /// Puvodni fotka ve vyrezu vystupu, podklad pro masku ditheru.
+  Future<Uint8List?> sourceViewPng() async {
+    final s = _src;
+    if (s == null) return null;
+    return compute(renderSourcePng, RenderJob(s.rgba, s.w, s.h, p.clone(), 900));
+  }
+
+  // ----- zdroj pro export -----
+
+  SourceAt exportSource(int outW, {required int startMs}) {
+    final v = video;
+    if (v != null) {
+      return (i, ms) async {
+        final f = await grabVideoFrame(v.path, startMs + ms, outW);
+        if (f == null) throw Exception('Snímek ve $ms ms se nepodařilo načíst');
+        return f;
+      };
+    }
+    final bytes = stillBytes!;
+    Frame? cached;
+    return (i, ms) async {
+      cached ??= await compute(decodeToFrame, DecodeJob(bytes, outW));
+      return cached!;
+    };
+  }
+
+  // ----- soubory s nastavenim -----
+
+  Future<File> _file(String name) async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/$name');
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 900), _saveLast);
+  }
+
+  Future<void> _saveLast() async {
+    try {
+      final json = jsonEncode(p.toJson());
+      final f = await _file('dithr_last.json');
+      await f.writeAsString(json);
+      final id = _currentId;
+      if (id != null) {
+        final dir = await _historyDir(id);
+        await File('${dir.path}/params.json').writeAsString(json);
+        final pv = await previewPng();
+        if (pv != null) await File('${dir.path}/thumb.png').writeAsBytes(pv);
+      }
+    } catch (_) {}
+  }
+
+  // ----- historie upravenych fotek -----
+
+  Future<Directory> _historyRoot() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final d = Directory('${dir.path}/history');
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  Future<Directory> _historyDir(String id) async {
+    final root = await _historyRoot();
+    final d = Directory('${root.path}/$id');
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  Future<File?> _historySource(String id) async {
+    final d = await _historyDir(id);
+    await for (final e in d.list()) {
+      if (e is File && e.uri.pathSegments.last.startsWith('source.')) return e;
+    }
+    return null;
+  }
+
+  Future<String> _newHistory({Uint8List? bytes, String? videoPath}) async {
+    final id = DateTime.now().millisecondsSinceEpoch.toString();
+    final d = await _historyDir(id);
+    if (bytes != null) {
+      await File('${d.path}/source.jpg').writeAsBytes(bytes);
+    } else if (videoPath != null) {
+      final ext = videoPath.contains('.') ? videoPath.split('.').last.toLowerCase() : 'mp4';
+      await File(videoPath).copy('${d.path}/source.$ext');
+    }
+    // nech jen poslednich 24 polozek
+    final root = await _historyRoot();
+    final dirs = await root.list().where((e) => e is Directory).cast<Directory>().toList();
+    dirs.sort((a, b) => b.path.compareTo(a.path));
+    for (final old in dirs.skip(80)) {
+      try {
+        await old.delete(recursive: true);
+      } catch (_) {}
+    }
+    return id;
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final root = await _historyRoot();
+      final dirs = await root.list().where((e) => e is Directory).cast<Directory>().toList();
+      dirs.sort((a, b) => b.path.compareTo(a.path));
+      final items = <HistoryItem>[];
+      for (final d in dirs) {
+        final id = d.uri.pathSegments.where((x) => x.isNotEmpty).last;
+        final thumb = File('${d.path}/thumb.png');
+        final src = await _historySource(id);
+        if (src == null) continue;
+        var tool = 0;
+        try {
+          final pf = File('${d.path}/params.json');
+          if (await pf.exists()) {
+            final j = jsonDecode(await pf.readAsString()) as Map;
+            tool = ((j['tool'] as num?) ?? 0).toInt();
+          }
+        } catch (_) {}
+        items.add(HistoryItem(
+          id: id,
+          source: src,
+          isVideo: !src.path.endsWith('.jpg'),
+          thumb: await thumb.exists() ? await thumb.readAsBytes() : null,
+          tool: tool,
+        ));
+      }
+      history = items;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> openHistory(HistoryItem it) async {
+    try {
+      final pf = File('${(await _historyDir(it.id)).path}/params.json');
+      if (await pf.exists()) {
+        p = Params.fromJson(Map<String, dynamic>.from(jsonDecode(await pf.readAsString()) as Map));
+        activeTool = p.tool;
+        _undo.clear();
+        _redo.clear();
+      }
+    } catch (_) {}
+    _clearScene();
+    await _loadSceneFiles(it.id);
+    if (it.isVideo) {
+      await loadVideo(it.source.path, historyId: it.id);
+    } else {
+      await loadImage(await it.source.readAsBytes(), historyId: it.id);
+    }
+  }
+
+  /// Pouzije hotovy vysledek z jineho nastroje jako novou fotku v aktivnim nastroji.
+  Future<void> openResultAsNew(HistoryItem it) async {
+    Uint8List? bytes;
+    try {
+      // radsi plne rozliseni: vyrenderuje se znovu ze zdroje s ulozenym nastavenim
+      final pf = File('${(await _historyDir(it.id)).path}/params.json');
+      if (!it.isVideo && await pf.exists()) {
+        final q = Params.fromJson(Map<String, dynamic>.from(jsonDecode(await pf.readAsString()) as Map));
+        q.scene = []; // vrstvy textu a obrazku potrebuji bitmapy, ty tu nejsou
+        final f = await renderStillToFile(bytes: await it.source.readAsBytes(), params: q, outW: 1600);
+        bytes = await f.readAsBytes();
+      }
+    } catch (_) {}
+    bytes ??= it.thumb;
+    if (bytes == null) {
+      error = 'Výsledek se nepodařilo načíst';
+      notifyListeners();
+      return;
+    }
+    await loadImage(bytes);
+  }
+
+  Future<void> deleteHistory(HistoryItem it) async {
+    try {
+      await (await _historyDir(it.id)).delete(recursive: true);
+    } catch (_) {}
+    history.remove(it);
+    notifyListeners();
+  }
+
+  Future<void> _loadLast() async {
+    try {
+      final f = await _file('dithr_last.json');
+      if (!await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      p = Params.fromJson(Map<String, dynamic>.from(j));
+      notifyListeners();
+      render();
+    } catch (_) {}
+  }
+
+  Future<void> _loadPresets() async {
+    try {
+      final f = await _file('dithr_presets.json');
+      if (!await f.exists()) return;
+      final list = jsonDecode(await f.readAsString()) as List;
+      userPresets = [
+        for (final e in list)
+          UserPreset((e as Map)['name'] as String,
+              Params.fromJson(Map<String, dynamic>.from(e['params'] as Map)))
+      ];
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> savePreset(String name) async {
+    userPresets.removeWhere((e) => e.name == name);
+    userPresets.add(UserPreset(name, p.clone()));
+    await _persistPresets();
+    notifyListeners();
+  }
+
+  Future<void> deletePreset(UserPreset u) async {
+    userPresets.remove(u);
+    await _persistPresets();
+    notifyListeners();
+  }
+
+  Future<void> _persistPresets() async {
+    try {
+      final f = await _file('dithr_presets.json');
+      await f.writeAsString(jsonEncode([
+        for (final u in userPresets) {'name': u.name, 'params': u.params.toJson()}
+      ]));
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _scrubTimer?.cancel();
+    _saveTimer?.cancel();
+    _thumbTimer?.cancel();
+    _stopPlay();
+    _worker.dispose();
+    previewImage?.dispose();
+    loopTick.dispose();
+    super.dispose();
+  }
+}

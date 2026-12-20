@@ -1,0 +1,433 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'editor_page.dart';
+import 'model.dart';
+import 'pixel_ui.dart';
+import 'style.dart';
+
+const _bg = Color(0xFF0A0A0A);
+const _card = Color(0xFF161616);
+
+/// Domovska obrazovka MLAB: ctyri nastroje v rade a spolecna historie.
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final m = EditorModel();
+  final _picker = ImagePicker();
+  int _filter = -1; // -1 vse, jinak nastroj
+
+  @override
+  void dispose() {
+    m.dispose();
+    super.dispose();
+  }
+
+  /// Otevre editor s vybranym nastrojem. Nacitani bezi, editor mezitim ukazuje nacitani.
+  Future<void> _openEditor(int tool, Future<void> Function() load) async {
+    m.activeTool = tool;
+    St.apply(tool, dark: m.grainDark);
+    themeTick.value++;
+    load();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EditorPage(m)));
+    await m.closeSource();
+  }
+
+  Future<void> _toolMenu(int tool) async {
+    final def = kTools[tool];
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _card,
+      showDragHandle: true,
+      builder: (ctx) {
+        Widget item(IconData icon, String text, String v) => ListTile(
+              leading: Icon(icon, color: def.accent),
+              title: Text(text, style: const TextStyle(color: Colors.white)),
+              onTap: () => Navigator.pop(ctx, v),
+            );
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Row(children: [
+                ToolIcon(tool, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(def.name,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18, letterSpacing: 2)),
+                    Text(def.tagline, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  ]),
+                ),
+              ]),
+            ),
+            item(Icons.photo_library_outlined, isMobile ? 'Fotka z galerie' : 'Otevřít fotku', 'gallery'),
+            // fotak a video jen na telefonu, na pocitaci fotky ze souboru
+            if (isMobile) item(Icons.photo_camera_outlined, 'Vyfotit', 'camera'),
+            if (isMobile) item(Icons.video_library_outlined, 'Video z galerie', 'video'),
+            if (isMobile) item(Icons.videocam_outlined, 'Natočit video', 'videocam'),
+            if (m.history.isNotEmpty)
+              item(Icons.auto_awesome_motion_outlined, 'Výsledek z jiného nástroje', 'history'),
+          ]),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case 'gallery':
+      case 'camera':
+        {
+          final f = await _picker.pickImage(
+              source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery, imageQuality: 95);
+          if (f == null) return;
+          final bytes = await f.readAsBytes();
+          await _openEditor(tool, () => m.loadImage(bytes));
+        }
+      case 'video':
+      case 'videocam':
+        {
+          final v = await _picker.pickVideo(source: choice == 'videocam' ? ImageSource.camera : ImageSource.gallery);
+          if (v == null) return;
+          await _openEditor(tool, () => m.loadVideo(v.path));
+        }
+      case 'history':
+        {
+          if (!mounted) return;
+          final it = await showHistoryPicker(context, m);
+          if (it == null) return;
+          await _openEditor(tool, () => m.openResultAsNew(it));
+        }
+    }
+  }
+
+  Future<void> _confirmDelete(HistoryItem it) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _card,
+        title: const Text('Smazat z historie?', style: TextStyle(color: Colors.white)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Zrušit')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Smazat')),
+        ],
+      ),
+    );
+    if (ok == true) await m.deleteHistory(it);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _bg,
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: m,
+          builder: (context, _) {
+            final items = [for (final h in m.history) if (_filter < 0 || h.tool == _filter) h];
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: [
+                const Text('MLAB',
+                    style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 6)),
+                const Text('Čtyři laboratoře pro tvoje fotky a videa',
+                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+                const SizedBox(height: 18),
+                // ctyri nastroje v jedne rade
+                Row(children: [
+                  for (var t = 0; t < kTools.length; t++) ...[
+                    if (t > 0) const SizedBox(width: 8),
+                    Expanded(child: _ToolTile(t, onTap: () => _toolMenu(t))),
+                  ],
+                ]),
+                if (m.error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(m.error!, style: const TextStyle(color: Colors.redAccent)),
+                  ),
+                const SizedBox(height: 26),
+                const Text('HISTORIE',
+                    style: TextStyle(color: Colors.white38, fontSize: 11, letterSpacing: 1.6)),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 34,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    _FilterChip('VŠE', _filter < 0, Colors.white, () => setState(() => _filter = -1)),
+                    for (var t = 0; t < kTools.length; t++)
+                      _FilterChip(kTools[t].name, _filter == t, kTools[t].accent, () => setState(() => _filter = t)),
+                  ]),
+                ),
+                const SizedBox(height: 10),
+                if (items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text('Zatím tu nic není. Vyber nástroj nahoře a otevři fotku nebo video.',
+                        style: TextStyle(color: Colors.white38, fontSize: 13)),
+                  )
+                else ...[
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
+                    itemBuilder: (context, i) {
+                      final it = items[i];
+                      return _HistoryTile(
+                        it,
+                        onTap: () => _openEditor(it.tool, () => m.openHistory(it)),
+                        onLongPress: () => _confirmDelete(it),
+                      );
+                    },
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Podržením položku smažeš.', style: TextStyle(fontSize: 11, color: Colors.white38)),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolTile extends StatelessWidget {
+  final int tool;
+  final VoidCallback onTap;
+  const _ToolTile(this.tool, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = kTools[tool];
+    return Material(
+      color: _card,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(6, 12, 6, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: d.accent.withOpacity(0.5), width: 1),
+          ),
+          child: Column(children: [
+            ToolIcon(tool, size: 46),
+            const SizedBox(height: 8),
+            FittedBox(
+              child: Text(d.name,
+                  style: TextStyle(color: d.accent, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1.5)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool on;
+  final Color color;
+  final VoidCallback onTap;
+  const _FilterChip(this.label, this.on, this.color, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? color : Colors.transparent,
+            border: Border.all(color: on ? color : Colors.white24, width: 1.2),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.4,
+                  color: on ? Colors.black : Colors.white70)),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryTile extends StatelessWidget {
+  final HistoryItem it;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  const _HistoryTile(this.it, {required this.onTap, this.onLongPress});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = kTools[it.tool.clamp(0, kTools.length - 1).toInt()];
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Stack(fit: StackFit.expand, children: [
+          it.thumb != null
+              ? Image.memory(it.thumb!, fit: BoxFit.cover, filterQuality: FilterQuality.medium)
+              : Container(color: _card, child: const Icon(Icons.image_outlined, color: Colors.white38)),
+          // stitek nastroje, ve kterem fotka vznikla
+          Positioned(
+            left: 5,
+            bottom: 5,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              color: d.accent,
+              child: Text(d.name,
+                  style: const TextStyle(
+                      color: Colors.black, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            ),
+          ),
+          if (it.isVideo)
+            const Positioned(right: 6, bottom: 6, child: Icon(Icons.videocam, size: 18, color: Colors.white70)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Vyber hotoveho vysledku z historie (z libovolneho nastroje).
+Future<HistoryItem?> showHistoryPicker(BuildContext context, EditorModel m) {
+  final items = [for (final h in m.history) if (!h.isVideo && h.thumb != null) h];
+  return showModalBottomSheet<HistoryItem>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: _card,
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.of(ctx).size.height * 0.6,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Text('Výsledek z jiného nástroje',
+              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Text('Hotová úprava se otevře jako nová fotka, třeba dithering a pak filmové zrno.',
+              style: TextStyle(color: Colors.white54, fontSize: 12)),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? const Center(child: Text('V historii zatím nejsou žádné fotky.', style: TextStyle(color: Colors.white54)))
+              : GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  itemCount: items.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
+                  itemBuilder: (c, i) => _HistoryTile(items[i], onTap: () => Navigator.pop(ctx, items[i])),
+                ),
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Ikona nastroje, kreslena kodem.
+class ToolIcon extends StatelessWidget {
+  final int tool;
+  final double size;
+  const ToolIcon(this.tool, {super.key, this.size = 40});
+
+  @override
+  Widget build(BuildContext context) {
+    if (tool == 0) {
+      // DITHR: rozpad do bayerovske mrizky, pixelove
+      return Container(
+        width: size,
+        height: size,
+        color: Colors.black,
+        padding: EdgeInsets.all(size * 0.12),
+        child: PixelIcon(const [
+          '########',
+          '#.######',
+          '###.#.##',
+          '#.#.#.#.',
+          '.#.#...#',
+          '#...#...',
+          '..#.....',
+          '#.......',
+        ], size: size * 0.76, color: kTools[0].accent),
+      );
+    }
+    return SizedBox(width: size, height: size, child: CustomPaint(painter: _ToolIconPainter(tool)));
+  }
+}
+
+class _ToolIconPainter extends CustomPainter {
+  final int tool;
+  _ToolIconPainter(this.tool);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final w = s.width, h = s.height;
+    final r = Rect.fromLTWH(0, 0, w, h);
+    switch (tool) {
+      case 1:
+        // GRAIN: kremova fotka v nerovnem cernem ramecku se zrnem
+        c.drawRect(r, Paint()..color = const Color(0xFF111111));
+        final inner = r.deflate(w * 0.12);
+        c.drawRect(inner, Paint()..color = const Color(0xFFE9E2D3));
+        final sun = Paint()..color = const Color(0xFFD4FF3A);
+        c.drawCircle(Offset(w * 0.62, h * 0.42), w * 0.13, sun);
+        final hill = Path()
+          ..moveTo(inner.left, inner.bottom)
+          ..lineTo(inner.left, h * 0.66)
+          ..quadraticBezierTo(w * 0.4, h * 0.5, inner.right, h * 0.7)
+          ..lineTo(inner.right, inner.bottom)
+          ..close();
+        c.drawPath(hill, Paint()..color = const Color(0xFF6E6656));
+        final rng = Random(7);
+        final dot = Paint()..color = const Color(0x55000000);
+        for (var i = 0; i < 60; i++) {
+          c.drawRect(Rect.fromLTWH(inner.left + rng.nextDouble() * inner.width,
+              inner.top + rng.nextDouble() * inner.height, 1, 1), dot);
+        }
+      case 2:
+        // INFRA: modre nebe a ruzovy strom
+        c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(w * 0.2)), Paint()..color = const Color(0xFF7FB3E8));
+        c.drawRect(Rect.fromLTWH(0, h * 0.72, w, h * 0.28), Paint()..color = const Color(0xFFE0558F));
+        c.drawRect(Rect.fromLTWH(w * 0.47, h * 0.45, w * 0.06, h * 0.3), Paint()..color = const Color(0xFF3A2A2A));
+        final leaf = Paint()..color = const Color(0xFFFF5C93);
+        c.drawCircle(Offset(w * 0.5, h * 0.38), w * 0.22, leaf);
+        c.drawCircle(Offset(w * 0.33, h * 0.46), w * 0.14, leaf);
+        c.drawCircle(Offset(w * 0.67, h * 0.46), w * 0.14, leaf);
+      default:
+        // FILM: kazeta s filmem a perforaci
+        c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.08, h * 0.12, w * 0.5, h * 0.76), Radius.circular(w * 0.06)),
+            Paint()..color = const Color(0xFFF5C84B));
+        c.drawRect(Rect.fromLTWH(w * 0.08, h * 0.38, w * 0.5, h * 0.14), Paint()..color = const Color(0xFF111111));
+        c.drawRect(Rect.fromLTWH(w * 0.2, h * 0.04, w * 0.26, h * 0.1), Paint()..color = const Color(0xFF8A8A8A));
+        final film = Rect.fromLTWH(w * 0.56, h * 0.3, w * 0.4, h * 0.42);
+        c.drawRect(film, Paint()..color = const Color(0xFF3A2A12));
+        final hole = Paint()..color = const Color(0xFF0D0D0D);
+        for (var i = 0; i < 3; i++) {
+          c.drawRect(Rect.fromLTWH(film.left + w * 0.04 + i * w * 0.12, film.top + h * 0.03, w * 0.06, h * 0.06), hole);
+          c.drawRect(Rect.fromLTWH(film.left + w * 0.04 + i * w * 0.12, film.bottom - h * 0.09, w * 0.06, h * 0.06), hole);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ToolIconPainter old) => old.tool != tool;
+}

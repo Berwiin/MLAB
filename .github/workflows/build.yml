@@ -1,0 +1,113 @@
+name: Build MLAB
+
+# Verze se postavi po pushnuti tagu v* (napriklad v9.0.0) a objevi se v Releases.
+# Rucne jde build spustit i v zalozce Actions (bez vydani, soubory jsou v Artifacts).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/engine_test.dart
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash ci/android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLAB-Android
+          path: MLAB.apk
+
+  ios:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash ci/ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLAB-iOS
+          path: MLAB.ipa
+
+  macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash ci/macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLAB-macOS
+          path: MLAB-macOS.zip
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash ci/windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLAB-Windows
+          path: MLAB-Windows.zip
+
+  release:
+    needs: [android, ios, macos, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: MLAB ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci.
+
+            | Soubor | Systém |
+            | --- | --- |
+            | MLAB.ipa | iPhone a iPad (SideStore, FlareStore) |
+            | MLAB.apk | Android 7 a novější |
+            | MLAB-macOS.zip | macOS 11 a novější |
+            | MLAB-Windows.zip | Windows 10 a 11 |

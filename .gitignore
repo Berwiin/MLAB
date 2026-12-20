@@ -1,0 +1,29 @@
+# Flutter
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+pubspec.lock
+
+# slozky platforem se generuji pri buildu (ci/*.sh)
+/ios/
+/android/
+/macos/
+/windows/
+/linux/
+/web/
+
+# vysledky buildu
+*.ipa
+*.apk
+MLAB-*.zip
+Payload/
+
+# macOS a editory
+.DS_Store
+.idea/
+*.iml
+.vscode/
