@@ -1,7 +1,7 @@
 name: Build MLAB
 
 # Verze se postavi po pushnuti tagu v* (napriklad v9.0.0) a objevi se v Releases.
-# Rucne jde build spustit i v zalozce Actions (bez vydani, soubory jsou v Artifacts).
+# Rucne spusteny build (zalozka Actions, Run workflow) taky vyda verzi podle pubspec.yaml.
 on:
   push:
     tags: ['v*']
@@ -89,18 +89,29 @@ jobs:
           name: MLAB-Windows
           path: MLAB-Windows.zip
 
+  # vydani po tagu v*, nebo po rucnim spusteni (tag v<verze z pubspec.yaml> vytvori samo)
   release:
     needs: [android, ios, macos, windows]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          name: MLAB ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: MLAB ${{ steps.ver.outputs.tag }}
           files: dist/*
           body: |
             MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci.
