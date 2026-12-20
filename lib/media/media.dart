@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_quick_video_encoder/flutter_quick_video_encoder.dart';
+import 'package:fvp/fvp.dart' as fvp;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -97,7 +99,22 @@ class VideoInfo {
   const VideoInfo(this.path, this.durationMs, this.w, this.h);
 }
 
+/// Mac, Windows a Linux: video prehrava a snimky bere fvp (libmdk).
+bool get isDesktop => Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
+bool _fvpReady = false;
+
+/// Zaregistruje fvp jako prehravac videa na pocitaci. Volat pred prvnim videem.
+void initDesktopVideo() {
+  if (!isDesktop || _fvpReady) return;
+  _fvpReady = true;
+  fvp.registerWith(options: {
+    'platforms': ['windows', 'macos', 'linux'],
+  });
+}
+
 Future<VideoInfo> probeVideo(String path) async {
+  initDesktopVideo();
   final c = VideoPlayerController.file(File(path));
   try {
     await c.initialize();
@@ -109,6 +126,7 @@ Future<VideoInfo> probeVideo(String path) async {
 }
 
 Future<Frame?> grabVideoFrame(String path, int ms, int maxW) async {
+  if (isDesktop) return _DesktopGrabber.grab(path, ms, maxW);
   final bytes = await VideoThumbnail.thumbnailData(
     video: path,
     imageFormat: ImageFormat.JPEG,
@@ -118,6 +136,80 @@ Future<Frame?> grabVideoFrame(String path, int ms, int maxW) async {
   );
   if (bytes == null || bytes.isEmpty) return null;
   return compute(decodeToFrame, DecodeJob(bytes, 0));
+}
+
+/// Snimky z videa na pocitaci: jeden prehravac drzeny pro posledni video,
+/// pozadavky jdou postupne za sebou (seek a snapshot vykresleneho snimku).
+class _DesktopGrabber {
+  static VideoPlayerController? _c;
+  static String? _path;
+  static Future<void> _queue = Future.value();
+
+  // fvp vraci RGBA. Kdyby nekde prohodil cervenou a modrou, staci prepnout.
+  static const bool _bgra = false;
+
+  static Future<Frame?> grab(String path, int ms, int maxW) {
+    final done = Completer<Frame?>();
+    _queue = _queue.then((_) async {
+      try {
+        done.complete(await _grab(path, ms, maxW));
+      } catch (_) {
+        done.complete(null);
+      }
+    });
+    return done.future;
+  }
+
+  static Future<Frame?> _grab(String path, int ms, int maxW) async {
+    initDesktopVideo();
+    var c = _c;
+    if (c == null || _path != path) {
+      await c?.dispose();
+      c = VideoPlayerController.file(File(path));
+      _c = c;
+      _path = path;
+      await c.initialize();
+      await c.setVolume(0);
+    }
+    final size = c.value.size;
+    if (size.width <= 0 || size.height <= 0) return null;
+    final dur = c.value.duration.inMilliseconds;
+    final t = dur > 0 ? ms.clamp(0, max(0, dur - 1)).toInt() : ms;
+    await c.seekTo(Duration(milliseconds: t));
+    // vykresleni snimku po skoku trva chvilku
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final scale = min(1.0, maxW / size.width);
+    final w = max(2, (size.width * scale).round());
+    final h = max(2, (size.height * scale).round());
+    var data = await c.snapshot(width: w, height: h);
+    if (data == null || data.length < w * h * 4) {
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      data = await c.snapshot(width: w, height: h);
+    }
+    if (data == null || data.length < w * h * 4) return null;
+    final rgba = Uint8List.fromList(data.sublist(0, w * h * 4));
+    for (var i = 0; i < rgba.length; i += 4) {
+      if (_bgra) {
+        final b = rgba[i];
+        rgba[i] = rgba[i + 2];
+        rgba[i + 2] = b;
+      }
+      rgba[i + 3] = 255;
+    }
+    return Frame(w, h, rgba);
+  }
+
+  static Future<void> release() async {
+    final c = _c;
+    _c = null;
+    _path = null;
+    await c?.dispose();
+  }
+}
+
+/// Uvolni prehravac pro snimky (po zavreni videa).
+Future<void> releaseVideoGrabber() async {
+  if (isDesktop) await _DesktopGrabber.release();
 }
 
 // ---------- Export ----------

@@ -51,6 +51,12 @@ class _ExportSheetState extends State<ExportSheet> {
       kind = OutKind.jpg;
       width = 2048;
     }
+    // video se strihem: rovnou cely strih jako MP4 (na Windows GIF)
+    if (widget.m.isVideo) {
+      kind = Platform.isWindows ? OutKind.gif : OutKind.mp4;
+      width = Platform.isWindows ? 480 : 1080;
+      whole = true;
+    }
   }
 
   static const _fpsChoices = [10, 12, 15, 20, 25, 30];
@@ -72,7 +78,7 @@ class _ExportSheetState extends State<ExportSheet> {
     var cap = kind == OutKind.gif ? 200 / fps : 600.0;
     final v = m.video;
     if (v != null) {
-      final left = (v.durationMs - m.scrubMs) / 1000.0;
+      final left = (m.seqLengthMs - m.scrubMs) / 1000.0;
       cap = min(cap, max(0.5, left));
     } else {
       cap = min(cap, 10.0);
@@ -81,7 +87,7 @@ class _ExportSheetState extends State<ExportSheet> {
   }
 
   double get _secs {
-    if (_wholeVideo) return m.video!.durationMs / 1000.0;
+    if (_wholeVideo) return m.seqLengthMs / 1000.0;
     return seconds.clamp(0.5, _maxSeconds).toDouble();
   }
 
@@ -304,8 +310,8 @@ class _ExportSheetState extends State<ExportSheet> {
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Celé video', style: TextStyle(fontSize: 13)),
-                  subtitle: Text('Délka ${(m.video!.durationMs / 1000).toStringAsFixed(1)} s',
+                  title: const Text('Celý střih', style: TextStyle(fontSize: 13)),
+                  subtitle: Text('${m.clips.length} ${m.clips.length == 1 ? 'klip' : (m.clips.length < 5 ? 'klipy' : 'klipů')}, délka ${(m.seqLengthMs / 1000).toStringAsFixed(1)} s',
                       style: const TextStyle(fontSize: 12)),
                   value: whole,
                   onChanged: (v) => setState(() => whole = v),
@@ -315,7 +321,7 @@ class _ExportSheetState extends State<ExportSheet> {
                     decimals: 1),
               Text(
                 m.isVideo
-                    ? 'Začíná na ${(_startMs / 1000).toStringAsFixed(1)} s ve videu, $_frames snímků. Zvuk se nekopíruje.'
+                    ? 'Začíná na ${(_startMs / 1000).toStringAsFixed(1)} s ve střihu, $_frames snímků. Zvuk se nekopíruje.'
                     : 'Z fotky vznikne animace podle záložky Animace, $_frames snímků.',
                 style: TextStyle(fontSize: 12, color: St.t54),
               ),

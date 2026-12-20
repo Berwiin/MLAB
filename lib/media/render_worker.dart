@@ -133,7 +133,9 @@ void _workerMain(SendPort out) {
         final job = RenderJob(s.rgba, s.w, s.h, msg.p, msg.outW,
             index: msg.index, time: msg.time, phase: msg.phase, extras: extras);
         // klic pozadi: vsechno krome vrstev sceny
-        final noScene = msg.p.clone()..scene = [];
+        final noScene = msg.p.clone()
+          ..scene = []
+          ..clips = [];
         final key = '${jsonEncode(noScene.toJson())}|${msg.outW}|${msg.index}|${msg.time}|${msg.phase}';
         var b = base;
         if (b == null || key != baseKey) {

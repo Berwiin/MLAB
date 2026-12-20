@@ -18,6 +18,7 @@ import 'package:dithr/engine/pipeline.dart';
 import 'package:dithr/engine/screens.dart';
 import 'package:dithr/engine/stickers.dart';
 import 'package:dithr/engine/svg.dart';
+import 'package:dithr/engine/timeline.dart';
 
 /// Vodorovny barevny prechod pro testy.
 Frame gradient(int w, int h) {
@@ -344,5 +345,48 @@ void main() {
     expect(q.curves[2], 0.6);
     expect(q.hsl[9], 0.3);
     expect(q.straighten, 4);
+  });
+
+  test('strih videa: rozdeleni, duplikace, smazani, orez, rychlost', () {
+    var c = wholeClip(10000);
+    expect(seqLength(c), 10000);
+    c = splitAt(c, 4000);
+    expect(c.length, 2);
+    expect(c[0].outMs, 4000);
+    expect(c[1].inMs, 4000);
+    expect(seqLength(c), 10000);
+    expect(sourceMsAt(c, 4500), 4500);
+    // prilis blizko okraje se nestrihne
+    expect(splitAt(c, 4050).length, 2);
+    c = duplicateClip(c, 0);
+    expect(c.length, 3);
+    expect(seqLength(c), 14000);
+    expect(c[1].id == c[0].id, false);
+    expect(sourceMsAt(c, 5000), 1000); // druha kopie prvniho klipu
+    c = deleteClip(c, 1);
+    expect(seqLength(c), 10000);
+    c = moveClip(c, 1, 0);
+    expect(c[0].inMs, 4000);
+    expect(sourceMsAt(c, 0), 4000);
+    c = trimClip(c, 0, 10000, inMs: 5000, outMs: 8000);
+    expect(c[0].len, 3000);
+    c = trimClip(c, 0, 10000, outMs: 20000);
+    expect(c[0].outMs, 10000);
+    c = setClipSpeed(c, 0, 2);
+    expect(c[0].len, 2500);
+    expect(sourceMsAt(c, 1000), 7000);
+    c = reverseClip(c, 0);
+    expect(sourceMsAt(c, 0), 9999);
+    final r = splitAt([VClip(id: 'a', inMs: 0, outMs: 1000, reverse: true)], 300);
+    expect(r[0].inMs, 700);
+    expect(r[1].outMs, 700);
+    expect(sourceMsAt(r, 0), 999);
+    expect(sourceMsAt(r, 300), 699);
+    final p = Params(clips: c);
+    final q = Params.fromJson(p.toJson());
+    expect(q.clips.length, c.length);
+    expect(q.clips[0].reverse, true);
+    expect(sanitizeClips([VClip(id: 'x', inMs: 9000, outMs: 99999)], 5000).first.outMs, 5000);
+    expect(timecode(65500), '00:01:05:15');
   });
 }

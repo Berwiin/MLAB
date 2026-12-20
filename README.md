@@ -11,6 +11,20 @@
 
 Všechny nástroje mají vrstvy (objekt, text, obrázky, retro ikony), masky, křivky, HSL, úrovně, porovnání před a po, seznam úprav, vlastní úpravy a kód úpravy pro sdílení.
 
+### Střih videa
+
+Video se ve všech čtyřech nástrojích stříhá na časové ose ve stylu DaVinci Resolve:
+
+* **Rozdělit** klip v místě playheadu (Blade)
+* **Ořez** začátku a konce tažením oranžových úchytů vybraného klipu, v náhledu je vidět krajní snímek
+* **Duplikovat** a **Smazat** klip, mezera se sama zavře
+* **Přesun** klipu: podrž ho a táhni na nové místo
+* **Rychlost** 0,25× až 4× a **Pozpátku**
+* časový kód, krokování po snímcích, skok na předchozí a další střih, přehrávání střihu s efekty
+* přiblížení osy dvěma prsty, na počítači kolečkem s Ctrl nebo Cmd
+* všechno jde vrátit tlačítkem Zpět a střih se uloží do historie
+* export **Celý střih** jako MP4 nebo GIF
+
 ## Stažení
 
 Hotové verze jsou v **Releases** (vpravo na stránce repozitáře).
@@ -25,7 +39,7 @@ Hotové verze jsou v **Releases** (vpravo na stránce repozitáře).
 ### Rozdíly mezi systémy
 
 * **Automatický výběr objektu (AI)** jen na iPhonu (Apple Vision). Jinde se objekt vybírá ručně štětcem.
-* **Fotoaparát a video** jen na telefonu. Na počítači se otevírají fotky ze souboru.
+* **Fotoaparát a natáčení** jen na telefonu. Na počítači se fotky a videa otevírají ze souboru.
 * **Export MP4** není na Windows, GIF a fotky ano.
 * Písma textových vrstev se na Androidu a Windows nahradí nejbližšími systémovými.
 

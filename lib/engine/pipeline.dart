@@ -12,6 +12,7 @@ import 'grade.dart';
 import 'mask.dart';
 import 'palettes.dart';
 import 'stickers.dart';
+import 'timeline.dart';
 
 /// Casove efekty pro animace.
 const List<String> kAnimModes = [
@@ -100,6 +101,7 @@ class Params {
   double lvWhite; // bily bod 0.5..1
   double lvMid; // stredni tony (gama)
   double straighten; // narovnani ve stupnich
+  List<VClip> clips; // strih videa na casove ose, prazdne = cele video
 
   Params({
     this.algo = 0,
@@ -155,7 +157,9 @@ class Params {
     this.lvWhite = 1,
     this.lvMid = 1,
     this.straighten = 0,
-  })  : curves = (curves != null && curves.length == 20) ? curves : identityCurves(),
+    List<VClip>? clips,
+  })  : clips = clips ?? [],
+        curves = (curves != null && curves.length == 20) ? curves : identityCurves(),
         hsl = (hsl != null && hsl.length == 24) ? hsl : identityHsl(),
         fx = fx ?? [],
         colorsOff = colorsOff ?? [],
@@ -233,6 +237,7 @@ class Params {
         'lvWhite': lvWhite,
         'lvMid': lvMid,
         'straighten': straighten,
+        'clips': clips.map((e) => e.toJson()).toList(),
       };
 
   static Params fromJson(Map<String, dynamic> j) {
@@ -306,6 +311,10 @@ class Params {
       lvWhite: d('lvWhite', 1),
       lvMid: d('lvMid', 1),
       straighten: d('straighten', 0),
+      clips: [
+        for (final e in (j['clips'] as List? ?? []))
+          VClip.fromJson(Map<String, dynamic>.from(e as Map))
+      ],
     );
   }
 }

@@ -15,6 +15,7 @@ import 'tabs_film.dart';
 import 'home_page.dart';
 import 'thumb_picker.dart';
 import 'style.dart';
+import 'timeline.dart';
 
 /// Editor jednoho nastroje MLAB. Model patri domovske obrazovce, vzhled urcuje St.
 class EditorPage extends StatefulWidget {
@@ -75,7 +76,8 @@ class _EditorPageState extends State<EditorPage> {
           item(Icons.photo_library_outlined, isMobile ? 'Fotka z galerie' : 'Otevřít fotku',
               () => _pickImage(ImageSource.gallery), ctx),
           if (isMobile) item(Icons.photo_camera_outlined, 'Vyfotit', () => _pickImage(ImageSource.camera), ctx),
-          if (isMobile) item(Icons.video_library_outlined, 'Video z galerie', () => _pickVideo(ImageSource.gallery), ctx),
+          item(Icons.video_library_outlined, isMobile ? 'Video z galerie' : 'Otevřít video',
+              () => _pickVideo(ImageSource.gallery), ctx),
           if (isMobile) item(Icons.videocam_outlined, 'Natočit video', () => _pickVideo(ImageSource.camera), ctx),
           item(Icons.burst_mode_outlined, 'Dávka více fotek', _pickBatch, ctx),
           item(Icons.auto_awesome_motion_outlined, 'Výsledek z jiného nástroje', _fromHistory, ctx),
@@ -135,7 +137,7 @@ class _EditorPageState extends State<EditorPage> {
           body: SafeArea(
             child: Column(children: [
               Expanded(child: _canvas()),
-              if (m.isVideo) _scrubber(),
+              if (m.isVideo) VideoTimeline(m),
               if (m.hasSource && !_hideUi) _divider(),
               if (m.hasSource && !_hideUi) _panel(),
             ]),
@@ -476,28 +478,6 @@ class _EditorPageState extends State<EditorPage> {
         ),
       );
     });
-  }
-
-  Widget _scrubber() {
-    final v = m.video!;
-    final max = v.durationMs <= 0 ? 1.0 : v.durationMs.toDouble();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(children: [
-        Text('${(m.scrubMs / 1000).toStringAsFixed(1)} s',
-            style: TextStyle(fontSize: 12, color: St.t54)),
-        Expanded(
-          child: Slider(
-            value: m.scrubMs.toDouble().clamp(0.0, max).toDouble(),
-            min: 0,
-            max: max,
-            onChanged: (x) => m.scrubTo(x.round()),
-          ),
-        ),
-        Text('${(v.durationMs / 1000).toStringAsFixed(1)} s',
-            style: TextStyle(fontSize: 12, color: St.t54)),
-      ]),
-    );
   }
 
   Widget _divider() {

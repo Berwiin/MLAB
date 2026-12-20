@@ -20,6 +20,7 @@ import '../engine/fx.dart';
 import '../engine/looks.dart';
 import '../engine/palettes.dart';
 import '../engine/pipeline.dart';
+import '../engine/timeline.dart';
 import '../media/media.dart';
 import '../media/render_worker.dart';
 import 'text_render.dart';
@@ -155,6 +156,9 @@ class EditorModel extends ChangeNotifier {
     if (historyId == null) _resetForNew();
     if (historyId == null) _clearScene();
     _stopPlay();
+    _vpToken++;
+    videoPlaying = false;
+    _clearFilmstrip();
     video = null;
     _clearThumbs();
     await _guard(() async {
@@ -187,10 +191,14 @@ class EditorModel extends ChangeNotifier {
       }
       final info = await probeVideo(src);
       video = info;
+      // strih z historie zustane, novy video zacina jako jeden klip
+      p.clips = sanitizeClips(p.clips, info.durationMs);
+      selClip = -1;
       scrubMs = 0;
       await _grabPreviewFrame();
     });
     await render();
+    _buildFilmstrip();
   }
 
   /// Zavre aktualni fotku a vrati se na uvodni obrazovku s historii.
@@ -202,9 +210,13 @@ class EditorModel extends ChangeNotifier {
     compareImage = null;
     _compareKey = null;
     _stopPlay();
+    _vpToken++;
+    videoPlaying = false;
+    _clearFilmstrip();
     await _rememberLastEdit();
     await _saveLast();
     _src = null;
+    if (video != null) releaseVideoGrabber();
     video = null;
     stillBytes = null;
     _clearPreview();
@@ -230,21 +242,287 @@ class EditorModel extends ChangeNotifier {
 
   Future<void> _grabPreviewFrame() async {
     final v = video!;
-    final f = await grabVideoFrame(v.path, scrubMs, 900);
+    final f = await grabVideoFrame(v.path, sourceMsAt(p.clips, scrubMs), 900);
     if (f == null) throw Exception('Snímek z videa se nepodařilo načíst');
     _src = f;
     originalPng = await compute(encodePngFrame, f);
   }
 
-  Future<void> scrubTo(int ms) async {
+  /// Posune playhead na cas [ms] ve strihu a nacte snimek pod nim.
+  Future<void> scrubTo(int ms, {int delayMs = 120}) async {
     if (video == null) return;
-    scrubMs = ms;
+    if (videoPlaying) stopVideo(regrab: false);
+    scrubMs = clampInt(ms, 0, max(0, seqLengthMs - 1));
     notifyListeners();
     _scrubTimer?.cancel();
-    _scrubTimer = Timer(const Duration(milliseconds: 250), () async {
+    _scrubTimer = Timer(Duration(milliseconds: delayMs), () async {
       await _guard(_grabPreviewFrame);
       await render();
     });
+  }
+
+  // ----- strih videa: casova osa jako v DaVinci Resolve -----
+
+  /// Vybrany klip na casove ose, -1 zadny.
+  int selClip = -1;
+  bool videoPlaying = false;
+  int _vpToken = 0;
+
+  /// Nahledy zdrojoveho videa pro klipy (filmstrip), klic = cas / filmStepMs.
+  final Map<int, ui.Image> filmFrames = {};
+  final filmTick = ValueNotifier<int>(0);
+  int filmStepMs = 1000;
+  int _filmToken = 0;
+
+  List<VClip> get clips => p.clips;
+  int get seqLengthMs => video == null ? 0 : max(1, seqLength(p.clips));
+
+  /// Snimkova frekvence pro casovy kod a krokovani po snimcich.
+  static const int timelineFps = 30;
+
+  void selectClip(int i) {
+    selClip = (i == selClip) ? -1 : i;
+    notifyListeners();
+  }
+
+  /// Klip pod playheadem.
+  int get clipUnderPlayhead => clipAt(p.clips, scrubMs).index;
+
+  void _editClips(List<VClip> Function(List<VClip>) f, {bool snapshot = true, bool regrab = true}) {
+    if (video == null) return;
+    if (videoPlaying) stopVideo(regrab: false);
+    if (snapshot) _snapshot(force: true);
+    p.clips = f(p.clips);
+    if (selClip >= p.clips.length) selClip = p.clips.length - 1;
+    scrubMs = clampInt(scrubMs, 0, max(0, seqLengthMs - 1));
+    notifyListeners();
+    _scheduleSave();
+    if (regrab) scrubTo(scrubMs, delayMs: 60);
+  }
+
+  /// Strih (Blade) v miste playheadu. Vrati false, kdyz je playhead moc blizko kraje klipu.
+  bool splitAtPlayhead() {
+    final before = p.clips.length;
+    final at = clipUnderPlayhead;
+    final next = splitAt(p.clips, scrubMs);
+    if (next.length == before) return false;
+    _editClips((_) => next, regrab: false);
+    selClip = at + 1;
+    notifyListeners();
+    return true;
+  }
+
+  void duplicateClipAt(int i) {
+    if (i < 0) return;
+    _editClips((c) => duplicateClip(c, i));
+    selClip = i + 1;
+    notifyListeners();
+  }
+
+  void deleteClipAt(int i) {
+    if (i < 0 || p.clips.length <= 1) return;
+    _editClips((c) => deleteClip(c, i));
+    selClip = -1;
+    notifyListeners();
+  }
+
+  void moveClipTo(int from, int to) {
+    if (from == to) return;
+    _editClips((c) => moveClip(c, from, to));
+    selClip = clampInt(to, 0, p.clips.length - 1);
+    notifyListeners();
+  }
+
+  void setClipSpeedAt(int i, double s) => _editClips((c) => setClipSpeed(c, i, s));
+
+  void reverseClipAt(int i) => _editClips((c) => reverseClip(c, i));
+
+  /// Zacatek tahani uchytu: jeden krok pro Zpet za cele tahani.
+  void beginTrim() {
+    if (videoPlaying) stopVideo(regrab: false);
+    _snapshot(force: true);
+  }
+
+  /// Orez okraje klipu [i] o [deltaSeqMs] (posun prstu na casove ose) od puvodniho stavu [orig].
+  /// V nahledu je videt snimek na upravovanem okraji, playhead zustava na miste.
+  void trimEdge(int i, VClip orig, bool left, int deltaSeqMs) {
+    if (video == null || i < 0 || i >= p.clips.length) return;
+    final d = (deltaSeqMs * orig.speed).round();
+    int? a, b;
+    if (!orig.reverse) {
+      if (left) {
+        a = orig.inMs + d;
+      } else {
+        b = orig.outMs + d;
+      }
+    } else {
+      if (left) {
+        b = orig.outMs - d;
+      } else {
+        a = orig.inMs - d;
+      }
+    }
+    final base = [...p.clips];
+    base[i] = orig.copy();
+    _editClips((_) => trimClip(base, i, video!.durationMs, inMs: a, outMs: b), snapshot: false, regrab: false);
+    final c = p.clips[i];
+    final edge = left ? (c.reverse ? c.outMs - 1 : c.inMs) : (c.reverse ? c.inMs : c.outMs - 1);
+    _previewSourceAt(edge);
+  }
+
+  /// Konec tahani uchytu: nahled se vrati na snimek pod playheadem.
+  void endTrim() => scrubTo(scrubMs, delayMs: 30);
+
+  void _previewSourceAt(int srcMs) {
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(milliseconds: 70), () async {
+      final v = video;
+      if (v == null) return;
+      try {
+        final f = await grabVideoFrame(v.path, srcMs, 640);
+        if (f == null || video != v) return;
+        _src = f;
+        await render();
+      } catch (_) {}
+    });
+  }
+
+  /// Jeden snimek dopredu nebo dozadu.
+  void stepFrame(int n) => scrubTo(scrubMs + (n * 1000 / timelineFps).round(), delayMs: 40);
+
+  /// Skok na predchozi nebo dalsi strih.
+  void jumpEdit(bool forward) {
+    final starts = <int>[0];
+    var t = 0;
+    for (final c in p.clips) {
+      t += c.len;
+      starts.add(t);
+    }
+    if (forward) {
+      for (final s in starts) {
+        if (s > scrubMs + 1) {
+          scrubTo(s >= seqLengthMs ? seqLengthMs - 1 : s, delayMs: 40);
+          return;
+        }
+      }
+    } else {
+      for (final s in starts.reversed) {
+        if (s < scrubMs - 1) {
+          scrubTo(s, delayMs: 40);
+          return;
+        }
+      }
+      scrubTo(0, delayMs: 40);
+    }
+  }
+
+  void toggleVideoPlay() {
+    if (videoPlaying) {
+      stopVideo();
+    } else {
+      _playVideo();
+    }
+  }
+
+  void stopVideo({bool regrab = true}) {
+    if (!videoPlaying) return;
+    _vpToken++;
+    videoPlaying = false;
+    notifyListeners();
+    if (regrab) scrubTo(scrubMs, delayMs: 30);
+  }
+
+  /// Prehravani strihu: playhead jede v realnem case, snimky se berou tak rychle,
+  /// jak stiha nacitani a vypocet efektu.
+  Future<void> _playVideo() async {
+    final v = video;
+    if (v == null) return;
+    _scrubTimer?.cancel();
+    final my = ++_vpToken;
+    videoPlaying = true;
+    if (scrubMs >= seqLengthMs - 60) scrubMs = 0;
+    notifyListeners();
+    final from = scrubMs;
+    final sw = Stopwatch()..start();
+    while (my == _vpToken) {
+      final t = from + sw.elapsedMilliseconds;
+      if (t >= seqLengthMs) {
+        scrubMs = max(0, seqLengthMs - 1);
+        break;
+      }
+      scrubMs = t;
+      try {
+        final f = await grabVideoFrame(v.path, sourceMsAt(p.clips, t), 640);
+        if (my != _vpToken) return;
+        if (f != null) {
+          _src = f;
+          await render();
+          while (_rendering && my == _vpToken) {
+            await Future<void>.delayed(const Duration(milliseconds: 4));
+          }
+        } else {
+          notifyListeners();
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    if (my != _vpToken) return;
+    videoPlaying = false;
+    notifyListeners();
+    await _guard(_grabPreviewFrame);
+    await render();
+  }
+
+  void _clearFilmstrip() {
+    _filmToken++;
+    for (final im in filmFrames.values) {
+      im.dispose();
+    }
+    filmFrames.clear();
+    filmTick.value++;
+  }
+
+  /// Nahledy zdroje pro klipy na casove ose, nacitaji se postupne na pozadi.
+  Future<void> _buildFilmstrip() async {
+    final v = video;
+    if (v == null) return;
+    _clearFilmstrip();
+    final my = _filmToken;
+    filmStepMs = max(400, (v.durationMs / 60).ceil());
+    // nejdriv kazdy ctvrty, at je cela osa rychle pokryta, pak zbytek
+    final n = (v.durationMs / filmStepMs).ceil();
+    final order = [for (var k = 0; k < n; k += 4) k, for (var k = 0; k < n; k++) if (k % 4 != 0) k];
+    for (final k in order) {
+      while (videoPlaying && my == _filmToken) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      if (my != _filmToken || video != v) return;
+      try {
+        final f = await grabVideoFrame(v.path, min(v.durationMs - 1, k * filmStepMs + filmStepMs ~/ 2), 160);
+        if (f == null) continue;
+        final im = await _toImage(f);
+        if (my != _filmToken) {
+          im.dispose();
+          return;
+        }
+        filmFrames[k] = im;
+        filmTick.value++;
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 8));
+    }
+  }
+
+  /// Nejblizsi nacteny nahled pro cas [srcMs] ve zdroji.
+  ui.Image? filmAt(int srcMs) {
+    if (filmFrames.isEmpty) return null;
+    final k = srcMs ~/ filmStepMs;
+    for (var d = 0; d < 6; d++) {
+      final a = filmFrames[k - d] ?? filmFrames[k + d];
+      if (a != null) return a;
+    }
+    return null;
   }
 
   Future<void> _guard(Future<void> Function() f) async {
@@ -284,6 +562,8 @@ class EditorModel extends ChangeNotifier {
 
   void setParams(Params np) {
     _snapshot(force: true);
+    // hotove upravy a predvolby nemeni strih videa
+    np.clips = [for (final c in p.clips) c.copy()];
     p = np;
     notifyListeners();
     _scheduleSave();
@@ -298,6 +578,14 @@ class EditorModel extends ChangeNotifier {
     notifyListeners();
     _scheduleSave();
     render();
+    _afterCutChange();
+  }
+
+  /// Po Zpet a Znovu muze byt jiny strih: nacte se snimek pod playheadem.
+  void _afterCutChange() {
+    if (video == null) return;
+    if (selClip >= p.clips.length) selClip = -1;
+    scrubTo(scrubMs, delayMs: 60);
   }
 
   void redo() {
@@ -308,6 +596,7 @@ class EditorModel extends ChangeNotifier {
     notifyListeners();
     _scheduleSave();
     render();
+    _afterCutChange();
   }
 
   /// Prubezne vykreslovani: vzdy jen jeden vypocet najednou. Kdyz se mezitim neco zmeni,
@@ -711,7 +1000,9 @@ class EditorModel extends ChangeNotifier {
 
   /// Kod upravy pro sdileni (jako Labbet Link, ale bez serveru): text do schranky.
   String exportCode() {
-    final q = p.clone()..scene = [];
+    final q = p.clone()
+      ..scene = []
+      ..clips = [];
     return 'MLAB1:${base64Url.encode(utf8.encode(jsonEncode(q.toJson())))}';
   }
 
@@ -740,7 +1031,9 @@ class EditorModel extends ChangeNotifier {
 
   Future<void> _rememberLastEdit() async {
     if (_src == null || appliedEdits().isEmpty) return;
-    final q = p.clone()..scene = [];
+    final q = p.clone()
+      ..scene = []
+      ..clips = [];
     _lastEdits[p.tool] = q;
     try {
       await (await _file('last_edit_${p.tool}.json')).writeAsString(jsonEncode(q.toJson()));
@@ -1063,8 +1356,11 @@ class EditorModel extends ChangeNotifier {
   SourceAt exportSource(int outW, {required int startMs}) {
     final v = video;
     if (v != null) {
+      final cut = [for (final c in p.clips) c.copy()];
+      final end = max(1, seqLength(cut));
       return (i, ms) async {
-        final f = await grabVideoFrame(v.path, startMs + ms, outW);
+        final t = min(end - 1, startMs + ms);
+        final f = await grabVideoFrame(v.path, sourceMsAt(cut, t), outW);
         if (f == null) throw Exception('Snímek ve $ms ms se nepodařilo načíst');
         return f;
       };
@@ -1283,6 +1579,9 @@ class EditorModel extends ChangeNotifier {
     _saveTimer?.cancel();
     _thumbTimer?.cancel();
     _stopPlay();
+    _vpToken++;
+    _clearFilmstrip();
+    filmTick.dispose();
     _worker.dispose();
     previewImage?.dispose();
     loopTick.dispose();

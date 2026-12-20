@@ -72,7 +72,7 @@ class _HomePageState extends State<HomePage> {
             item(Icons.photo_library_outlined, isMobile ? 'Fotka z galerie' : 'Otevřít fotku', 'gallery'),
             // fotak a video jen na telefonu, na pocitaci fotky ze souboru
             if (isMobile) item(Icons.photo_camera_outlined, 'Vyfotit', 'camera'),
-            if (isMobile) item(Icons.video_library_outlined, 'Video z galerie', 'video'),
+            item(Icons.video_library_outlined, isMobile ? 'Video z galerie' : 'Otevřít video', 'video'),
             if (isMobile) item(Icons.videocam_outlined, 'Natočit video', 'videocam'),
             if (m.history.isNotEmpty)
               item(Icons.auto_awesome_motion_outlined, 'Výsledek z jiného nástroje', 'history'),
