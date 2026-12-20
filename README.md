@@ -48,8 +48,8 @@ Hotové verze jsou v **Releases** (vpravo na stránce repozitáře).
 Vydání se postaví samo přes GitHub Actions:
 
 ```
-git tag v9.0.0
-git push origin v9.0.0
+git tag v9.1.0
+git push origin v9.1.0
 ```
 
 Za zhruba 20 minut jsou v Releases všechny čtyři soubory. Build bez vydání jde spustit v záložce **Actions**, workflow **Build MLAB**, tlačítko **Run workflow** (soubory jsou pak dole v Artifacts).

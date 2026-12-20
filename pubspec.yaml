@@ -1,7 +1,7 @@
 name: dithr
 description: Dithering fotek, GIFu a videa pro iOS
 publish_to: "none"
-version: 9.0.0+11
+version: 9.1.0+12
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
