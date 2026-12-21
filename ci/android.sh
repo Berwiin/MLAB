@@ -13,6 +13,27 @@ MF=android/app/src/main/AndroidManifest.xml
 perl -pi -e 's/android:label="[^"]*"/android:label="MLAB"/' "$MF"
 grep -q 'WRITE_EXTERNAL_STORAGE' "$MF" || perl -0pi -e 's/<application/<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <application android:requestLegacyExternalStorage="true"/' "$MF"
 
+# starsi pluginy (flutter_quick_video_encoder) maji moc nizke compileSdk: vsem knihovnam nastavit 36
+RG=android/build.gradle.kts
+if [ -f "$RG" ] && ! grep -q 'MLAB_COMPILE_SDK' "$RG"; then
+  BLOCK='// MLAB_COMPILE_SDK
+subprojects {
+    afterEvaluate {
+        extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.let { it.compileSdk = 36 }
+    }
+}
+'
+  if grep -q 'evaluationDependsOn' "$RG"; then
+    perl -0pi -e 's/subprojects \{\s*project\.evaluationDependsOn/'"$(printf '%s' "$BLOCK" | perl -pe 's/\//\\\//g; s/\n/\\n/g')"'subprojects {\n    project.evaluationDependsOn/' "$RG"
+  else
+    printf '%s\n' "$BLOCK" | cat - "$RG" > "$RG.tmp" && mv "$RG.tmp" "$RG"
+  fi
+fi
+RG=android/build.gradle
+if [ -f "$RG" ] && ! grep -q 'MLAB_COMPILE_SDK' "$RG"; then
+  printf '%s\n' '// MLAB_COMPILE_SDK' 'subprojects {' '    afterEvaluate { p ->' '        if (p.plugins.hasPlugin("com.android.library")) { p.android.compileSdk = 36 }' '    }' '}' | cat - "$RG" > "$RG.tmp" && mv "$RG.tmp" "$RG"
+fi
+
 flutter pub get
 dart run flutter_launcher_icons -f ci/icons/android.yaml
 flutter build apk --release
