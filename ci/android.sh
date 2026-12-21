@@ -40,6 +40,7 @@ fi
 
 flutter pub get
 dart run flutter_launcher_icons -f ci/icons/android.yaml
-flutter build apk --release
+# pri vypadku site jeden dalsi pokus
+flutter build apk --release || { sleep 30; flutter build apk --release; }
 cp build/app/outputs/flutter-apk/app-release.apk MLAB.apk
 echo "Hotovo: MLAB.apk"
