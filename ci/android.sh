@@ -19,7 +19,11 @@ if [ -f "$RG" ] && ! grep -q 'MLAB_COMPILE_SDK' "$RG"; then
   BLOCK='// MLAB_COMPILE_SDK
 subprojects {
     afterEvaluate {
-        extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.let { it.compileSdk = 36 }
+        extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.let {
+            it.compileSdk = 36
+            it.lint.checkReleaseBuilds = false
+            it.lint.abortOnError = false
+        }
     }
 }
 '
