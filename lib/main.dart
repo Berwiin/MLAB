@@ -5,7 +5,7 @@ import 'ui/home_page.dart';
 import 'ui/style.dart';
 
 void main() {
-  initDesktopVideo(); // video na Macu a Windows
+  initDesktopVideo(); // prehravac videa fvp
   runApp(const MLABApp());
 }
 

@@ -14,7 +14,7 @@ perl -pi -e 's/android:label="[^"]*"/android:label="MLAB"/' "$MF"
 grep -q 'WRITE_EXTERNAL_STORAGE' "$MF" || perl -0pi -e 's/<application/<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <application android:requestLegacyExternalStorage="true"/' "$MF"
 
 flutter pub get
-dart run flutter_launcher_icons -f flutter_launcher_icons-android.yaml
+dart run flutter_launcher_icons -f ci/icons/android.yaml
 flutter build apk --release
 cp build/app/outputs/flutter-apk/app-release.apk MLAB.apk
 echo "Hotovo: MLAB.apk"

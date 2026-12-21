@@ -16,7 +16,7 @@ done
 perl -pi -e 's/MACOSX_DEPLOYMENT_TARGET = 10\.\d+;/MACOSX_DEPLOYMENT_TARGET = 11.0;/g' macos/Runner.xcodeproj/project.pbxproj
 
 flutter pub get
-dart run flutter_launcher_icons -f flutter_launcher_icons-macos.yaml
+dart run flutter_launcher_icons -f ci/icons/macos.yaml
 if [ -f macos/Podfile ]; then
   perl -pi -e "s/^#?\s*platform :osx.*/platform :osx, '11.0'/" macos/Podfile
 fi

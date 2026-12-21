@@ -14,7 +14,7 @@ add CFBundleName MLAB
 perl -pi -e 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]*RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab.RunnerTests;/; s/PRODUCT_BUNDLE_IDENTIFIER = (?!cz\.m\.lab)[^;]*;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab;/' ios/Runner.xcodeproj/project.pbxproj
 
 flutter pub get
-dart run flutter_launcher_icons
+dart run flutter_launcher_icons -f pubspec.yaml
 flutter build ios --config-only --release --no-codesign || true
 if [ -f ios/Podfile ]; then
   perl -pi -e "s/^#?\s*platform :ios.*/platform :ios, '13.0'/" ios/Podfile

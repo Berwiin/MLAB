@@ -15,8 +15,7 @@ dependencies:
   share_plus: ^10.1.0
   path_provider: ^2.1.5
   video_player: ^2.9.2
-  fvp: '>=0.35.0 <1.0.0' # video na Macu a Windows (snimky pres snapshot)
-  video_thumbnail: ^0.5.3
+  fvp: '>=0.35.0 <1.0.0' # prehravani a snimky z videa na vsech systemech
   flutter_quick_video_encoder: ^1.7.2
   wakelock_plus: ^1.2.8
   subject_mask:

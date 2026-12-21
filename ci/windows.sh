@@ -8,7 +8,7 @@ perl -pi -e 's/L"dithr"/L"MLAB"/; s/Win32Window::Size size\(\d+, \d+\)/Win32Wind
 perl -pi -e 's/"dithr"/"MLAB"/g; s/dithr\.exe/MLAB.exe/g' windows/runner/Runner.rc
 
 flutter pub get
-dart run flutter_launcher_icons -f flutter_launcher_icons-windows.yaml
+dart run flutter_launcher_icons -f ci/icons/windows.yaml
 flutter build windows --release
 OUT=build/windows/x64/runner/Release
 rm -f MLAB-Windows.zip

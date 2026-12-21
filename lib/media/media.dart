@@ -9,7 +9,6 @@ import 'package:fvp/fvp.dart' as fvp;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../engine/algos.dart';
 import '../engine/edits.dart';
@@ -99,18 +98,16 @@ class VideoInfo {
   const VideoInfo(this.path, this.durationMs, this.w, this.h);
 }
 
-/// Mac, Windows a Linux: video prehrava a snimky bere fvp (libmdk).
 bool get isDesktop => Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
 bool _fvpReady = false;
 
-/// Zaregistruje fvp jako prehravac videa na pocitaci. Volat pred prvnim videem.
+/// Video prehrava a snimky z nej bere fvp (libmdk) na vsech systemech.
+/// Volat pred prvnim videem.
 void initDesktopVideo() {
-  if (!isDesktop || _fvpReady) return;
+  if (_fvpReady) return;
   _fvpReady = true;
-  fvp.registerWith(options: {
-    'platforms': ['windows', 'macos', 'linux'],
-  });
+  fvp.registerWith();
 }
 
 Future<VideoInfo> probeVideo(String path) async {
@@ -125,22 +122,11 @@ Future<VideoInfo> probeVideo(String path) async {
   }
 }
 
-Future<Frame?> grabVideoFrame(String path, int ms, int maxW) async {
-  if (isDesktop) return _DesktopGrabber.grab(path, ms, maxW);
-  final bytes = await VideoThumbnail.thumbnailData(
-    video: path,
-    imageFormat: ImageFormat.JPEG,
-    timeMs: ms,
-    maxWidth: maxW,
-    quality: 92,
-  );
-  if (bytes == null || bytes.isEmpty) return null;
-  return compute(decodeToFrame, DecodeJob(bytes, 0));
-}
+Future<Frame?> grabVideoFrame(String path, int ms, int maxW) => _VideoGrabber.grab(path, ms, maxW);
 
-/// Snimky z videa na pocitaci: jeden prehravac drzeny pro posledni video,
+/// Snimky z videa: jeden prehravac drzeny pro posledni video,
 /// pozadavky jdou postupne za sebou (seek a snapshot vykresleneho snimku).
-class _DesktopGrabber {
+class _VideoGrabber {
   static VideoPlayerController? _c;
   static String? _path;
   static Future<void> _queue = Future.value();
@@ -209,7 +195,7 @@ class _DesktopGrabber {
 
 /// Uvolni prehravac pro snimky (po zavreni videa).
 Future<void> releaseVideoGrabber() async {
-  if (isDesktop) await _DesktopGrabber.release();
+  await _VideoGrabber.release();
 }
 
 // ---------- Export ----------
