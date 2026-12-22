@@ -1,13 +1,18 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'desk.dart';
 import 'lang.dart';
 import 'editor_page.dart';
 import 'model.dart';
 import 'pixel_ui.dart';
 import 'style.dart';
+import 'widgets.dart';
+
+part 'home_desk.dart';
 
 const _bg = Color(0xFF0A0A0A);
 const _card = Color(0xFF161616);
@@ -24,6 +29,7 @@ class _HomePageState extends State<HomePage> {
   final m = EditorModel();
   final _picker = ImagePicker();
   int _filter = -1; // -1 vse, jinak nastroj
+  int _sel = 0; // vybrany nastroj na pocitaci
 
   @override
   void dispose() {
@@ -126,6 +132,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (deskUi) return ListenableBuilder(listenable: m, builder: (context, _) => _deskBuild(context));
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
@@ -204,7 +211,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('Podržením (na počítači i pravým tlačítkem) položku smažeš.',
+                    child: Text('Podržením položku smažeš.',
                         style: TextStyle(fontSize: 11, color: Colors.white38)),
                   ),
                 ],
@@ -287,7 +294,8 @@ class _HistoryTile extends StatelessWidget {
   final HistoryItem it;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
-  const _HistoryTile(this.it, {required this.onTap, this.onLongPress});
+  final void Function(Offset at)? onSecondary; // prave tlacitko mysi
+  const _HistoryTile(this.it, {required this.onTap, this.onLongPress, this.onSecondary});
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +303,7 @@ class _HistoryTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
-      onSecondaryTap: onLongPress,
+      onSecondaryTapUp: onSecondary == null ? null : (d) => onSecondary!(d.globalPosition),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Stack(fit: StackFit.expand, children: [
@@ -325,12 +333,11 @@ class _HistoryTile extends StatelessWidget {
 /// Vyber hotoveho vysledku z historie (z libovolneho nastroje).
 Future<HistoryItem?> showHistoryPicker(BuildContext context, EditorModel m) {
   final items = [for (final h in m.history) if (!h.isVideo && h.thumb != null) h];
-  return showModalBottomSheet<HistoryItem>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: _card,
-    builder: (ctx) => SizedBox(
+  return showSheet<HistoryItem>(
+    context,
+    color: _card,
+    deskWidth: 760,
+    builder: (ctx, _) => SizedBox(
       height: MediaQuery.of(ctx).size.height * 0.6,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Padding(
@@ -349,8 +356,8 @@ Future<HistoryItem?> showHistoryPicker(BuildContext context, EditorModel m) {
               : GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: items.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: deskUi ? 5 : 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
                   itemBuilder: (c, i) => _HistoryTile(items[i], onTap: () => Navigator.pop(ctx, items[i])),
                 ),
         ),

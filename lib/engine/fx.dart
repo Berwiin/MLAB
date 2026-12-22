@@ -28,6 +28,9 @@ class FxDef {
   const FxDef(this.id, this.name, this.group, this.params, this.apply, {this.moves = false});
 }
 
+/// Smer efektu: cely se otoci, pruhy a posuny pak jdou treba shora dolu nebo sikmo.
+const _dir = ParamSpec('dir', 'Směr', 0, 360, 0);
+
 final List<FxDef> kFx = [
   FxDef('glow', 'Epsilon glow', 'Světlo', const [
     ParamSpec('thr', 'Práh', 0, 1, 0.55),
@@ -50,6 +53,7 @@ final List<FxDef> kFx = [
     ParamSpec('period', 'Perioda', 2, 12, 4, divisions: 10),
     ParamSpec('strength', 'Síla', 0, 1, 0.35),
     ParamSpec('scroll', 'Posun v čase', 0, 2, 0),
+    _dir,
   ], fxScanlines),
   FxDef('lcd', 'LCD mřížka', 'Retro', const [
     ParamSpec('strength', 'Síla', 0, 1, 0.5),
@@ -57,6 +61,7 @@ final List<FxDef> kFx = [
   ], fxLcdGrid),
   FxDef('vhs', 'VHS', 'Retro', const [
     ParamSpec('amount', 'Množství', 0, 1, 0.5),
+    _dir,
   ], fxVhs),
   FxDef('grain', 'Zrno', 'Textura', const [
     ParamSpec('amount', 'Množství', 0, 1, 0.25),
@@ -69,21 +74,25 @@ final List<FxDef> kFx = [
   FxDef('slices', 'Posun pruhů', 'Glitch', const [
     ParamSpec('count', 'Počet', 0, 60, 12, divisions: 60),
     ParamSpec('amount', 'Posun', 0, 120, 40),
+    _dir,
   ], fxSlices),
   FxDef('wave', 'Vlnění', 'Glitch', const [
     ParamSpec('amount', 'Výchylka', 0, 60, 12),
     ParamSpec('freq', 'Frekvence', 1, 30, 6),
     ParamSpec('speed', 'Rychlost', 0, 4, 0.5),
+    _dir,
   ], fxWave),
   FxDef('sort', 'Pixel sort', 'Glitch', const [
     ParamSpec('low', 'Dolní práh', 0, 1, 0.2),
     ParamSpec('high', 'Horní práh', 0, 1, 0.9),
     ParamSpec('amount', 'Podíl řádků', 0, 1, 0.5),
     ParamSpec('vertical', 'Svisle', 0, 1, 0, divisions: 1),
+    _dir,
   ], fxPixelSort),
   FxDef('jpeg', 'JPEG glitch', 'Glitch', const [
     ParamSpec('quality', 'Kvalita', 1, 60, 12),
     ParamSpec('damage', 'Poškození', 0, 30, 0, divisions: 30),
+    _dir,
   ], fxJpeg),
   FxDef('halation', 'Halace', 'Světlo', const [
     ParamSpec('thr', 'Práh', 0, 1, 0.6),
@@ -109,6 +118,7 @@ final List<FxDef> kFx = [
   ], fxSpinBlur),
   FxDef('mirror', 'Zrcadlo', 'Optika', const [
     ParamSpec('mode', 'Vodorovně, svisle, 4×', 0, 2, 0, divisions: 2),
+    _dir,
   ], fxMirror),
   FxDef('tint', 'Tónování', 'Barva', const [
     ParamSpec('hue', 'Odstín', 0, 360, 200),
@@ -127,18 +137,22 @@ final List<FxDef> kFx = [
   FxDef('emboss', 'Reliéf', 'Textura', const [
     ParamSpec('amount', 'Síla', 0, 2, 0.8),
     ParamSpec('depth', 'Hloubka', 1, 8, 2),
+    _dir,
   ], fxEmboss),
   FxDef('static', 'TV šum', 'Retro', const [
     ParamSpec('amount', 'Sníh', 0, 1, 0.2),
     ParamSpec('lines', 'Pruhy', 0, 1, 0.3),
+    _dir,
   ], fxStatic),
   FxDef('blocks', 'Blokový glitch', 'Glitch', const [
     ParamSpec('count', 'Počet', 0, 80, 20, divisions: 80),
     ParamSpec('size', 'Velikost', 4, 60, 16),
+    _dir,
   ], fxBlocks),
   FxDef('interlace', 'Prokládání', 'Glitch', const [
     ParamSpec('amount', 'Posun', 0, 60, 12),
     ParamSpec('lines', 'Výška řádku', 1, 12, 2),
+    _dir,
   ], fxInterlace),
   FxDef('bitcrush', 'Bitcrush', 'Glitch', const [
     ParamSpec('bits', 'Bity', 1, 7, 3, divisions: 6),
@@ -147,18 +161,22 @@ final List<FxDef> kFx = [
   FxDef('tearing', 'Trhání obrazu', 'Glitch', const [
     ParamSpec('count', 'Počet', 1, 20, 5, divisions: 19),
     ParamSpec('amount', 'Posun', 4, 200, 60),
+    _dir,
   ], fxTearing),
   FxDef('chshift', 'Posun kanálů', 'Glitch', const [
-    ParamSpec('horizontal', 'Vodorovně', 0, 40, 10),
-    ParamSpec('vertical', 'Svisle', 0, 40, 6),
+    ParamSpec('horizontal', 'Vodorovně', -60, 60, 10),
+    ParamSpec('vertical', 'Svisle', -60, 60, 6),
+    _dir,
   ], fxChannelShift),
   FxDef('datamosh', 'Datamosh', 'Glitch', const [
     ParamSpec('count', 'Počet', 1, 40, 12, divisions: 39),
     ParamSpec('size', 'Velikost', 4, 60, 18),
+    _dir,
   ], fxDatamosh),
   FxDef('stretch', 'Roztažení pixelů', 'Glitch', const [
     ParamSpec('pos', 'Pozice', 0, 1, 0.7),
     ParamSpec('vertical', 'Svisle', 0, 1, 0, divisions: 1),
+    _dir,
   ], fxStretch),
   // ----- filmove efekty (GRAIN, INFRA, FILM) -----
   FxDef('fgrain', 'Filmové zrno', 'Film', const [
@@ -237,6 +255,7 @@ final List<FxDef> kFx = [
   ], fxLightLeak),
   FxDef('fscan', 'Sken', 'Textura filmu', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.4),
+    _dir,
   ], fxScan),
   FxDef('overscan', 'Overscan', 'Textura filmu', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.5),
@@ -244,6 +263,7 @@ final List<FxDef> kFx = [
   FxDef('banding', 'Pruhy', 'Textura filmu', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.4),
     ParamSpec('size', 'Velikost', 0.2, 3, 1),
+    _dir,
   ], fxBanding),
   FxDef('mag', 'Tiskový rastr', 'Textura filmu', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.5),

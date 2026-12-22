@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../engine/fx_film.dart' show kBorderNames, kPaperNames;
+import 'desk.dart';
 import 'lang.dart';
 import 'style.dart';
 
@@ -60,7 +61,7 @@ const Map<String, String> kFxAbout = {
   'mag': 'Tiskový rastr z drobných bodů jako v časopise.',
 };
 
-String fxAbout(String id) => kFxAbout[id] ?? 'Efekt upraví vzhled fotky. Nastavení najdeš po klepnutí.';
+String fxAbout(String id) => kFxAbout[id] ?? byInput('Efekt upraví vzhled fotky. Nastavení najdeš po klepnutí.', 'Efekt upraví vzhled fotky. Nastavení najdeš po kliknutí.');
 
 /// Popisy uprav v zalozce Upravy.
 const Map<String, String> kAdjustAbout = {
@@ -88,7 +89,7 @@ List<String>? paramNames(String fx, String key) {
   if (fx == 'date' && key == 'format') return const ["28 4 '98", "'98 4 28", '28.04.1998', '1998 04 28'];
   if (fx == 'date' && key == 'color') return const ['Oranžová', 'Červená', 'Žlutá', 'Bílá'];
   if (fx == 'date' && key == 'corner') return const ['Vlevo nahoře', 'Vpravo nahoře', 'Vpravo dole', 'Vlevo dole'];
-  if (key == 'vertical' || key == 'fit' || (fx == 'fgrain' && key == 'color')) return const ['Ne', 'Ano'];
+  if ((key == 'vertical' && fx != 'chshift') || key == 'fit' || (fx == 'fgrain' && key == 'color')) return const ['Ne', 'Ano'];
   return null;
 }
 

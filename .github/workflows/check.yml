@@ -29,6 +29,8 @@ jobs:
           flutter test --reporter expanded > t.log 2>&1 && R=0 || R=1
           grep -E "^  Actual|\[E\]|^zalozka|^prvni|^export|Which|overflowed|tests? (passed|failed)|dart:[0-9]+:[0-9]+: Error|^test/" t.log | cut -c1-900 | tail -150
           exit $R
+      - if: always()
+        run: bash selftest/publish.sh layout ${{ github.token }}
 
   android:
     if: inputs.only == '' || contains(inputs.only, 'android')

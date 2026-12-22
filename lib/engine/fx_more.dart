@@ -322,10 +322,10 @@ void fxChannelShift(Frame f, FxCtx c, P p) {
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       final i = (y * w + x) * 4;
-      final ry = clampInt(y - dy, 0, h - 1);
-      final bx = clampInt(x + dx, 0, w - 1);
-      f.rgba[i] = src[(ry * w + x) * 4];
-      f.rgba[i + 2] = src[(y * w + bx) * 4 + 2];
+      final rx = clampInt(x - dx, 0, w - 1), ry = clampInt(y - dy, 0, h - 1);
+      final bx = clampInt(x + dx, 0, w - 1), by = clampInt(y + dy, 0, h - 1);
+      f.rgba[i] = src[(ry * w + rx) * 4];
+      f.rgba[i + 2] = src[(by * w + bx) * 4 + 2];
     }
   }
 }

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import 'ui/desk.dart';
 import 'ui/home_page.dart';
 import 'ui/lang.dart';
 import 'ui/style.dart';
@@ -31,10 +32,12 @@ class MLABApp extends StatelessWidget {
   }
 }
 
-/// Na pocitaci jdou seznamy a zalozky posouvat i tazenim mysi (Flutter to samo nedovoli).
+/// Telefon a tablet: seznamy jdou tahnout i pripojenou mysi. Pocitac se posouva
+/// koleckem a posuvnikem jako kazdy jiny program.
 class MLABScroll extends MaterialScrollBehavior {
   const MLABScroll();
 
   @override
-  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+  Set<PointerDeviceKind> get dragDevices =>
+      deskUi ? super.dragDevices : PointerDeviceKind.values.toSet();
 }

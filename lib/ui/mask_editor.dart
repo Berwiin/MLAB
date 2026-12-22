@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -85,14 +86,19 @@ class _MaskEditorPageState extends State<MaskEditorPage> {
         ],
       ),
       body: SafeArea(
-        child: Column(children: [
+        child: LayoutBuilder(builder: (context, c) {
+          // na sirku (pocitac, telefon na lezato) je ovladani vedle obrazku
+          final wide = c.maxWidth > c.maxHeight && c.maxWidth >= 640;
+          return Flex(direction: wide ? Axis.horizontal : Axis.vertical, children: [
           Expanded(
             child: Center(
               child: AspectRatio(
                 aspectRatio: aspect,
                 child: LayoutBuilder(builder: (context, box) {
                   final size = Size(box.maxWidth, box.maxHeight);
-                  return GestureDetector(
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.precise,
+                    child: GestureDetector(
                     onPanStart: (d) => _paintAt(d.localPosition, size),
                     onPanUpdate: (d) => _paintAt(d.localPosition, size),
                     onTapUp: (d) => _paintAt(d.localPosition, size),
@@ -100,13 +106,23 @@ class _MaskEditorPageState extends State<MaskEditorPage> {
                       Image.memory(widget.image, fit: BoxFit.fill, filterQuality: FilterQuality.none),
                       CustomPaint(painter: _MaskPainter(mask, tick)),
                     ]),
+                    ),
                   );
                 }),
               ),
             ),
           ),
-          _controls(),
-        ]),
+          if (wide)
+            Container(
+              width: min(380.0, c.maxWidth * 0.45),
+              height: double.infinity,
+              color: St.panel,
+              child: SingleChildScrollView(child: _controls()),
+            )
+          else
+            _controls(),
+          ]);
+        }),
       ),
     );
   }
@@ -233,8 +249,7 @@ Future<void> editMask(BuildContext context, EditorModel m, {int? fxIndex, int? l
   final initial = layerIndex != null
       ? m.p.layers[layerIndex].mask
       : (fxIndex == null ? m.p.ditherMask : m.p.fx[fxIndex].mask);
-  final res = await Navigator.push<Mask>(
-    context,
+  final res = await Navigator.of(context, rootNavigator: true).push<Mask>(
     MaterialPageRoute(
       builder: (_) => MaskEditorPage(
         title: layerIndex != null

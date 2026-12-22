@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/mask.dart';
 import '../engine/pipeline.dart';
@@ -35,16 +36,10 @@ class SceneTab extends StatelessWidget {
   }
 
   Future<void> _addSticker(BuildContext context) async {
-    final s = await showModalBottomSheet<Sticker>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: St.panel,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        builder: (ctx, controller) => GridView.builder(
+    final s = await showSheet<Sticker>(
+    context,
+    initial: 0.6, min: 0.2, max: 0.9, dock: false,deskWidth: 640,
+    builder: (ctx, controller) => GridView.builder(
           controller: controller,
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -68,7 +63,6 @@ class SceneTab extends StatelessWidget {
             );
           },
         ),
-      ),
     );
     if (s != null) m.addStickerLayer(s.id, s.name);
   }
@@ -82,8 +76,7 @@ class SceneTab extends StatelessWidget {
     final img = m.originalPng;
     if (img == null) return;
     final mask = m.subjectForEditing();
-    final res = await Navigator.push<Uint8List>(
-      context,
+    final res = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
       MaterialPageRoute(
         builder: (_) => SubjectEditorPage(image: img, mask: mask, w: m.subjectW, h: m.subjectH),
       ),
@@ -119,7 +112,9 @@ class SceneTab extends StatelessWidget {
       ),
       Padding(
         padding: EdgeInsets.fromLTRB(12, 2, 12, 2),
-        child: Text('Vrstvu chytni prstem přímo v obrázku: tažením ji posuneš, dvěma prsty zvětšíš a otočíš.',
+        child: Text(
+            byInput('Vrstvu chytni prstem přímo v obrázku: tažením ji posuneš, dvěma prsty zvětšíš a otočíš.',
+                'Vrstvu posuneš tažením v obrázku, rohy ji zvětší a kolečko nad ní ji otočí.'),
             style: TextStyle(fontSize: 12, color: St.t54)),
       ),
       // objekt: automaticky (AI) nebo rucne
@@ -251,22 +246,17 @@ class _Track extends StatelessWidget {
 
 /// Nastaveni vrstvy: poloha, velikost, rotace, pruhlednost, u textu obsah a pismo.
 Future<void> showSceneLayerSheet(BuildContext context, EditorModel m, int index) {
-  if (index >= 0 && index < m.p.scene.length) m.selectLayer(m.p.scene[index].id);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    barrierColor: Colors.black12,
-    backgroundColor: St.panel,
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.45,
-      minChildSize: 0.2,
-      maxChildSize: 0.92,
-      builder: (ctx, controller) => ListenableBuilder(
+  final id = index >= 0 && index < m.p.scene.length ? m.p.scene[index].id : null;
+  if (id != null) m.selectLayer(id);
+  final done = showSheet<void>(
+    context,
+    initial: 0.45, min: 0.2, max: 0.92, dock: true,barrier: Colors.black12,
+    builder: (ctx, controller) => ListenableBuilder(
         listenable: m,
         builder: (ctx, _) {
-          if (index >= m.p.scene.length) return const SizedBox(height: 80);
+          // na pocitaci jde poradi vrstev menit i pri otevrenem nastaveni
+          final index = m.p.scene.indexWhere((l) => l.id == id);
+          if (index < 0) return sheetGone(ctx);
           final l = m.p.scene[index];
           void upd(void Function(SceneLayer l) f, {bool instant = false}) =>
               m.change((x) => f(x.scene[index]), instant: instant);
@@ -410,8 +400,9 @@ Future<void> showSceneLayerSheet(BuildContext context, EditorModel m, int index)
           );
         },
       ),
-    ),
   );
+  Inspector.layer = id;
+  return done;
 }
 
 class _TextField extends StatefulWidget {

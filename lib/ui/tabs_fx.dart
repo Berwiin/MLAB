@@ -1,8 +1,10 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/fx.dart';
@@ -60,11 +62,10 @@ class FxTab extends StatelessWidget {
         height: 48,
         child: items.isEmpty
             ? Center(
-                child: Text('Klepni na efekt níže. Plusko přidá další vrstvu.',
+                child: Text(byInput('Klepni na efekt níže. Plusko přidá další vrstvu.', 'Klikni na efekt níže. Plusko přidá další vrstvu.'),
                     style: TextStyle(fontSize: 12, color: St.t54)),
               )
-            : ListView(
-                scrollDirection: Axis.horizontal,
+            : HList(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 children: [
                   for (var i = 0; i < items.length; i++)
@@ -75,7 +76,10 @@ class FxTab extends StatelessWidget {
                         label: Text(
                             '${i + 1}. ${tr(fxById(items[i].id).name)}${items[i].mask.active ? tr(' (část)') : ''}'),
                         onPressed: () => showFxSheet(context, m, i),
-                        onDeleted: () => m.change((x) => x.fx.removeAt(i), instant: true),
+                        onDeleted: () {
+                          Inspector.close();
+                          m.change((x) => x.fx.removeAt(i), instant: true);
+                        },
                       ),
                     ),
                 ],
@@ -148,23 +152,14 @@ class FxTab extends StatelessWidget {
 
 /// Menu s nastavenim jedne vrstvy efektu. Nahled nad nim zustava videt.
 Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    enableDrag: true,
-    barrierColor: Colors.black26,
-    backgroundColor: St.panel,
-    // tazenim dolu se menu zavre, tazenim nahoru se zvetsi
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.45,
-      minChildSize: 0.2,
-      maxChildSize: 0.9,
-      builder: (ctx, controller) => ListenableBuilder(
+  final id = m.p.fx[index].id;
+  return showSheet<void>(
+    context,
+    initial: 0.45, min: 0.2, max: 0.9, dock: true,barrier: Colors.black26,
+    builder: (ctx, controller) => ListenableBuilder(
       listenable: m,
       builder: (ctx, _) {
-        if (index >= m.p.fx.length) return const SizedBox(height: 80);
+        if (index >= m.p.fx.length || m.p.fx[index].id != id) return sheetGone(ctx);
         final it = m.p.fx[index];
         final def = fxById(it.id);
         return SafeArea(
@@ -305,12 +300,13 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                 const SectionLabel('Nastavení'),
                 Text('Vlnka u parametru zapne modulátor: hodnota se v animaci sama mění.',
                     style: TextStyle(fontSize: 11, color: St.t38)),
+                for (final s in def.params)
+                  if (s.key == 'dir') _DirRow(m: m, index: index),
                 for (final s in def.params) _ParamRow(m: m, index: index, spec: s),
               ],
             ),
         );
       },
-    ),
     ),
   );
 }
@@ -342,7 +338,9 @@ class AnimTab extends StatelessWidget {
       key: const PageStorageKey('animace'),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        Text('Klepnutím vybereš a otevřeš nastavení. Přehrát a pauza je vpravo dole v obrázku.',
+        Text(
+            byInput('Klepnutím vybereš a otevřeš nastavení. Přehrát a pauza je vpravo dole v obrázku.',
+                'Kliknutím vybereš a vpravo otevřeš nastavení. Přehrát a pauza je mezerník.'),
             style: TextStyle(fontSize: 12, color: St.t54)),
         FavFilter(favOnly: favOnly, onChanged: (v) => m.setFavOnly('anim', v)),
         const SectionLabel('Animace'),
@@ -368,18 +366,10 @@ class AnimTab extends StatelessWidget {
 
 /// Nastaveni animace, zavira se tazenim dolu. U Stekani jdou nastavit jednotlive plochy.
 Future<void> showAnimSheet(BuildContext context, EditorModel m) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    barrierColor: Colors.black12,
-    backgroundColor: St.panel,
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.4,
-      minChildSize: 0.2,
-      maxChildSize: 0.8,
-      builder: (ctx, controller) => ListenableBuilder(
+  return showSheet<void>(
+    context,
+    initial: 0.4, min: 0.2, max: 0.8, dock: true,barrier: Colors.black12,
+    builder: (ctx, controller) => ListenableBuilder(
         listenable: m,
         builder: (ctx, _) {
           final p = m.p;
@@ -406,7 +396,6 @@ Future<void> showAnimSheet(BuildContext context, EditorModel m) {
           );
         },
       ),
-    ),
   );
 }
 
@@ -461,7 +450,9 @@ class PresetTab extends StatelessWidget {
         ],
         SectionLabel(m.p.tool == 0 ? 'Moje' : 'Moje úpravy'),
         if (!m.userPresets.any((u) => u.params.tool == m.p.tool))
-          Text('Zatím nic. Ulož si aktuální úpravu a použiješ ji jedním klepnutím na další fotku.',
+          Text(
+              byInput('Zatím nic. Ulož si aktuální úpravu a použiješ ji jedním klepnutím na další fotku.',
+                  'Zatím nic. Ulož si aktuální úpravu a použiješ ji jedním kliknutím na další fotku.'),
               style: TextStyle(fontSize: 12, color: St.t54)),
         Wrap(spacing: 8, runSpacing: 0, children: [
           for (final u in m.userPresets)
@@ -598,4 +589,114 @@ class _ParamRow extends StatelessWidget {
         ),
     ]);
   }
+}
+
+/// Otoceni celeho efektu: kolecko na libovolny uhel a sipky na osm smeru.
+class _DirRow extends StatelessWidget {
+  final EditorModel m;
+  final int index;
+  const _DirRow({required this.m, required this.index});
+
+  static const _icons = [
+    Icons.arrow_forward, Icons.south_east, Icons.arrow_downward, Icons.south_west, //
+    Icons.arrow_back, Icons.north_west, Icons.arrow_upward, Icons.north_east,
+  ];
+  static const _names = [
+    'Zleva doprava', 'Šikmo dolů doprava', 'Shora dolů', 'Šikmo dolů doleva', //
+    'Zprava doleva', 'Šikmo nahoru doleva', 'Zdola nahoru', 'Šikmo nahoru doprava',
+  ];
+
+  void _set(double v, {bool instant = false}) => m.change((x) {
+        final f = x.fx[index];
+        f.params['dir'] = v;
+        f.mods.remove('dir');
+      }, instant: instant);
+
+  @override
+  Widget build(BuildContext context) {
+    final v = (m.p.fx[index].params['dir'] ?? 0) % 360;
+    void turn(Offset p) {
+      final d = p - const Offset(36, 36);
+      if (d.distance < 4) return;
+      var a = (atan2(d.dy, d.dx) * 180 / pi + 360) % 360;
+      final near = (a / 45).round() * 45.0;
+      if ((a - near).abs() < 4) a = near % 360; // prichyceni k osmi smerum
+      _set(a.roundToDouble());
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Semantics(
+          label: tr('Otočení efektu'),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // chytne hned pri dotyku, aby seznam pod prstem neujel
+            onPanDown: (d) => turn(d.localPosition),
+            onPanUpdate: (d) => turn(d.localPosition),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: CustomPaint(size: const Size(72, 72), painter: _DirPainter(v)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Wrap(spacing: 4, runSpacing: 4, children: [
+            for (var i = 0; i < 8; i++)
+              Tooltip(
+                message: tr(_names[i]),
+                child: InkWell(
+                  onTap: () => _set(i * 45.0, instant: true),
+                  child: Container(
+                    width: 36,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: (v - i * 45).abs() < 0.5 ? St.accent : St.card,
+                      borderRadius: BorderRadius.circular(St.chipRadius > 0 ? 8 : 0),
+                      border: Border.all(color: (v - i * 45).abs() < 0.5 ? St.accent : St.t24),
+                    ),
+                    child: Icon(_icons[i], size: 18, color: (v - i * 45).abs() < 0.5 ? St.onAccent : St.text),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _DirPainter extends CustomPainter {
+  final double deg;
+  _DirPainter(this.deg);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final o = s.center(Offset.zero);
+    final r = s.width / 2 - 3;
+    c.drawCircle(o, r, Paint()..color = St.card);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = St.t24;
+    c.drawCircle(o, r, line);
+    for (var i = 0; i < 8; i++) {
+      final a = i * pi / 4;
+      c.drawLine(o + Offset(cos(a), sin(a)) * (r - 5), o + Offset(cos(a), sin(a)) * r, line);
+    }
+    final a = deg * pi / 180;
+    final tip = o + Offset(cos(a), sin(a)) * (r - 9);
+    final p = Paint()
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = St.light ? St.text : St.accent;
+    c.drawLine(o - Offset(cos(a), sin(a)) * (r - 14), tip, p);
+    for (final b in [a + 2.5, a - 2.5]) {
+      c.drawLine(tip, tip + Offset(cos(b), sin(b)) * 10, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DirPainter o) => o.deg != deg || true;
 }

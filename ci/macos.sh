@@ -15,13 +15,13 @@ for E in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlement
 done
 perl -pi -e 's/MACOSX_DEPLOYMENT_TARGET = [\d.]+;/MACOSX_DEPLOYMENT_TARGET = 13.0;/g' macos/Runner.xcodeproj/project.pbxproj
 
-# vetsi okno: na pocitaci je panel vedle obrazku
+# okno na sirku: seznam vlevo, obrazek uprostred, nastaveni vpravo
 python3 - <<'PY'
 p = 'macos/Runner/MainFlutterWindow.swift'
 s = open(p).read()
 a = 'self.setFrame(windowFrame, display: true)'
 if a in s and 'setContentSize' not in s:
-    s = s.replace(a, a + '\n    self.setContentSize(NSSize(width: 1080, height: 700))\n    self.minSize = NSSize(width: 420, height: 560)\n    self.center()')
+    s = s.replace(a, a + '\n    self.setContentSize(NSSize(width: 1360, height: 840))\n    self.minSize = NSSize(width: 980, height: 640)\n    self.title = "MLAB"\n    self.center()')
     open(p, 'w').write(s)
 PY
 

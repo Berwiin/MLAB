@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/edits.dart';
 import '../engine/looks.dart';
@@ -37,8 +38,7 @@ class LookTab extends StatelessWidget {
       // varianty filtru jako ve filmovych aplikacich: vybledly, teply, v2
       SizedBox(
         height: 36,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
+        child: HList(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           children: [
             for (var v = 0; v < kLookVariants.length; v++)
@@ -196,7 +196,7 @@ class _EditsTabState extends State<EditsTab> {
       ),
       SizedBox(
         height: 34,
-        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+        child: HList(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
           chip('Vše', cat.isEmpty, () => setState(() => cat = '')),
           for (final c in cats) chip(c, cat == c, () => setState(() => cat = cat == c ? '' : c)),
         ]),
@@ -204,7 +204,7 @@ class _EditsTabState extends State<EditsTab> {
       const SizedBox(height: 6),
       SizedBox(
         height: 34,
-        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+        child: HList(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
           for (final t in kEditTags) chip(t, tag == t, () => setState(() => tag = tag == t ? '' : t)),
         ]),
       ),
@@ -214,7 +214,9 @@ class _EditsTabState extends State<EditsTab> {
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
           children: [
             FavFilter(favOnly: favOnly, onChanged: (v) => m.setFavOnly('edit', v)),
-            Text(tr('{0} úprav. Klepnutím použiješ, a pak můžeš cokoliv doladit.', [list.length]),
+            Text(
+                tr(byInput('{0} úprav. Klepnutím použiješ, a pak můžeš cokoliv doladit.',
+                    '{0} úprav. Kliknutím použiješ, a pak můžeš cokoliv doladit.'), [list.length]),
                 style: TextStyle(fontSize: 12, color: St.t54)),
             const SizedBox(height: 6),
             for (final i in list)

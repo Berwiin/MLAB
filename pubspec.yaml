@@ -1,7 +1,7 @@
 name: dithr
 description: MLAB, ctyri fotolaboratore pro iOS, Android, macOS a Windows
 publish_to: "none"
-version: 9.2.0+14
+version: 9.3.0+15
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -12,6 +12,7 @@ dependencies:
   image: ^4.3.0
   image_picker: ^1.1.2
   file_selector: ^1.0.3 # Ulozit jako na pocitaci
+  desktop_drop: ">=0.4.4 <1.0.0" # pretazeni souboru do okna
   gal: ^2.3.0
   share_plus: ^10.1.0
   path_provider: ^2.1.5

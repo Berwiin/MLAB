@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
+import 'desk.dart';
 import 'lang.dart';
 import 'pixel_ui.dart';
 import 'style.dart';
@@ -16,12 +17,11 @@ Future<int?> showThumbPicker(
   required Future<List<Uint8List>?> thumbs,
   int? selected,
 }) {
-  return showModalBottomSheet<int>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: St.panel,
-    builder: (ctx) => FractionallySizedBox(
-      heightFactor: 0.88,
+  return showSheet<int>(
+    context,
+    handle: false,
+    builder: (ctx, _) => FractionallySizedBox(
+      heightFactor: deskUi ? 1 : 0.88,
       child: _ThumbList(
         title: title,
         names: names,
@@ -174,7 +174,8 @@ class ThumbRow extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(rad),
           onTap: onTap,
-          onLongPress: onLongPress,
+          onLongPress: deskUi ? null : onLongPress,
+          onSecondaryTap: onLongPress,
           child: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(

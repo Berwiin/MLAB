@@ -9,6 +9,8 @@ import 'package:dithr/engine/dither_core.dart';
 import 'package:dithr/engine/frame.dart';
 import 'package:dithr/engine/edits.dart';
 import 'package:dithr/engine/fx.dart';
+import 'package:dithr/engine/fx_util.dart';
+import 'package:dithr/engine/fx_turn.dart';
 import 'package:dithr/engine/fx_film.dart';
 import 'package:dithr/engine/grade.dart';
 import 'package:dithr/engine/looks.dart';
@@ -388,5 +390,51 @@ void main() {
     expect(q.clips[0].reverse, true);
     expect(sanitizeClips([VClip(id: 'x', inMs: 9000, outMs: 99999)], 5000).first.outMs, 5000);
     expect(timecode(65500), '00:01:05:15');
+  });
+
+  test('otoceni efektu: 90 stupnu je presne, nezmenene pixely zustanou, vsechny smery probehnou', () {
+    Frame pic() {
+      final f = Frame.blank(37, 23);
+      for (var i = 0; i < 37 * 23; i++) {
+        f.rgba[i * 4] = (i * 7) & 255;
+        f.rgba[i * 4 + 1] = (i * 13) & 255;
+        f.rgba[i * 4 + 2] = (i * 29) & 255;
+        f.rgba[i * 4 + 3] = 255;
+      }
+      return f;
+    }
+
+    // efekt, ktery nic nedela, nesmi zmenit ani pixel v zadnem uhlu
+    for (final a in [30.0, 45.0, 90.0, 180.0, 213.0, 270.0]) {
+      final f = pic();
+      turned(f, a, (_) {});
+      expect(f.rgba, pic().rgba);
+    }
+    // posun o 3 pixely doprava otoceny o 90 stupnu je posun o 3 pixely dolu
+    void shift(Frame g) {
+      final s = Uint8List.fromList(g.rgba);
+      for (var y = 0; y < g.h; y++) {
+        for (var x = 3; x < g.w; x++) {
+          for (var k = 0; k < 4; k++) {
+            g.rgba[(y * g.w + x) * 4 + k] = s[(y * g.w + x - 3) * 4 + k];
+          }
+        }
+      }
+    }
+
+    final f = pic(), o = pic();
+    turned(f, 90, shift);
+    for (var y = 3; y < 23; y++) {
+      for (var x = 0; x < 37; x++) {
+        expect(f.rgba[(y * 37 + x) * 4], o.rgba[((y - 3) * 37 + x) * 4]);
+      }
+    }
+    for (final d in kFx.where((d) => d.params.any((p) => p.key == 'dir'))) {
+      for (final a in [45.0, 90.0, 200.0]) {
+        final g = pic();
+        applyFx(d, g, const FxCtx(), fxWith(d.id, {'dir': a}).params);
+        expect(g.w, 37);
+      }
+    }
   });
 }

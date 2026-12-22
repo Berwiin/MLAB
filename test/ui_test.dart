@@ -1,10 +1,11 @@
-// Rozlozeni obrazovek na ruznych velikostech: maly a velky telefon, na sirku, tablet, okna na pocitaci.
+// Telefonni rozlozeni na ruznych velikostech: maly a velky telefon, na sirku, tablet a rozdelena obrazovka.
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dithr/engine/timeline.dart';
 import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
+import 'package:dithr/ui/desk.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
@@ -59,6 +60,7 @@ void main() {
   tearDown(() => langEn = false);
   late Directory tmp;
   setUp(() {
+    deskOverride = false; // telefon a tablet, pocitac ma vlastni test
     tmp = Directory.systemTemp.createTempSync('mlab');
     PathProviderPlatform.instance = _FakePaths(tmp.path);
   });

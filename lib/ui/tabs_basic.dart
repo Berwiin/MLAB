@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/algos.dart';
 import '../engine/palettes.dart';
@@ -182,7 +183,8 @@ class _PaletteTabState extends State<PaletteTab> {
 
   Widget _swatch(int c, VoidCallback onTap, {VoidCallback? onLongPress, bool off = false}) => GestureDetector(
         onTap: onTap,
-        onLongPress: onLongPress,
+        onLongPress: deskUi ? null : onLongPress,
+        onSecondaryTap: onLongPress,
         child: Opacity(
           opacity: off ? 0.25 : 1,
           child: _swatchBox(c, off),
@@ -246,7 +248,9 @@ class _PaletteTabState extends State<PaletteTab> {
             ),
           ),
         SectionLabel(tr('Vlastní paleta ({0} barev)', [cols.length])),
-        Text('Klepnutím barvu vypneš nebo zapneš, podržením ji upravíš.',
+        Text(
+            byInput('Klepnutím barvu vypneš nebo zapneš, podržením ji upravíš.',
+                'Kliknutím barvu vypneš nebo zapneš, pravým tlačítkem ji upravíš.'),
             style: TextStyle(fontSize: 11, color: St.t38)),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [

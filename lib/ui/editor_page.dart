@@ -1,12 +1,15 @@
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'lang.dart';
 import '../engine/pipeline.dart';
 import 'batch_sheet.dart';
+import 'desk.dart';
 import 'export_sheet.dart';
 import 'model.dart';
 import 'pixel_ui.dart';
@@ -18,6 +21,12 @@ import 'home_page.dart';
 import 'thumb_picker.dart';
 import 'style.dart';
 import 'timeline.dart';
+import 'widgets.dart';
+
+part 'editor_desk.dart';
+
+/// Jak daleko nad vrstvou je kolecko na otaceni (pocitac).
+const double kKnob = 26;
 
 /// Editor jednoho nastroje MLAB. Model patri domovske obrazovce, vzhled urcuje St.
 class EditorPage extends StatefulWidget {
@@ -34,9 +43,34 @@ class _EditorPageState extends State<EditorPage> {
   double _panelH = 400; // vyska panelu, meni se tazenim delici listy
   double _panelMax = 400; // kolik se ted vejde
 
+  // pocitacova verze
+  int _cat = 0; // vybrana skupina nastroju vlevo
+  String? _seenLayer;
+  int _grab = 0; // co drzi mys: 1 roh vrstvy, 2 otaceni
+  MouseCursor _cursor = SystemMouseCursors.basic;
+  Size _canvasSize = Size.zero;
+  final _inspectorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    if (deskUi) {
+      Inspector.key = _inspectorKey;
+      Inspector.layer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Inspector.key == _inspectorKey) Inspector.key = null;
+    super.dispose();
+  }
+
   Future<void> _fromHistory() async {
     final it = await showHistoryPicker(context, m);
-    if (it != null) await m.openResultAsNew(it);
+    if (it == null) return;
+    Inspector.close();
+    await m.openResultAsNew(it);
   }
 
   Future<void> _pickImage(ImageSource s) async {
@@ -54,12 +88,7 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _pickBatch() async {
     final files = await _picker.pickMultiImage(imageQuality: 95);
     if (files.isEmpty || !mounted) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isDismissible: false,
-      backgroundColor: St.panel,
-      builder: (_) => BatchSheet(m, files),
-    );
+    showSheet<void>(context, dismissible: false, handle: false, builder: (_, __) => BatchSheet(m, files));
   }
 
   void _openMenu() {
@@ -98,12 +127,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _openExport() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: St.panel,
-      builder: (_) => ExportSheet(m),
-    );
+    showSheet<void>(context, handle: false, builder: (_, __) => ExportSheet(m));
   }
 
   @override
@@ -111,6 +135,7 @@ class _EditorPageState extends State<EditorPage> {
     return ListenableBuilder(
       listenable: m,
       builder: (context, _) {
+        if (deskUi) return _deskBuild(context);
         return Scaffold(
           appBar: AppBar(
             backgroundColor: Colors.transparent,
@@ -215,7 +240,11 @@ class _EditorPageState extends State<EditorPage> {
     _f0 = d.localFocalPoint;
     _vs0 = _vs;
     _vo0 = _vo;
-    _dragLayer = _hitLayer(d.localFocalPoint);
+    _grab = deskUi && d.pointerCount < 2 ? _hitHandle(d.localFocalPoint) : 0;
+    _dragLayer = _grab > 0
+        ? m.p.scene.indexWhere((l) => l.id == m.selLayer)
+        // na pocitaci dva prsty na trackpadu vzdy hybou obrazkem
+        : (deskUi && d.pointerCount >= 2 ? null : _hitLayer(d.localFocalPoint));
     final i = _dragLayer;
     if (i != null) {
       _l0 = SceneLayer.fromJson(m.p.scene[i].toJson());
@@ -227,6 +256,10 @@ class _EditorPageState extends State<EditorPage> {
     final i = _dragLayer;
     final l0 = _l0;
     if (i != null && l0 != null && i < m.p.scene.length) {
+      if (_grab > 0) {
+        _dragHandle(l0, i, d.localFocalPoint);
+        return;
+      }
       // vrstva: jeden prst posouva, dva prsty zvetsuji a otaceji
       final dx = (d.localFocalPoint.dx - _f0.dx) / (_imgRect.width * _vs);
       final dy = (d.localFocalPoint.dy - _f0.dy) / (_imgRect.height * _vs);
@@ -264,6 +297,7 @@ class _EditorPageState extends State<EditorPage> {
   void _onScaleEnd(ScaleEndDetails d) {
     _dragLayer = null;
     _l0 = null;
+    _grab = 0;
     if (_snapX || _snapY) {
       setState(() {
         _snapX = false;
@@ -290,7 +324,7 @@ class _EditorPageState extends State<EditorPage> {
       m.selectLayer(m.p.scene[i].id);
     } else if (m.selLayer != null) {
       m.selectLayer(null);
-    } else {
+    } else if (!deskUi) {
       setState(() => _hideUi = !_hideUi);
     }
   }
@@ -310,6 +344,7 @@ class _EditorPageState extends State<EditorPage> {
     final img = m.previewImage;
     return LayoutBuilder(builder: (context, cons) {
       final cw = cons.maxWidth, ch = cons.maxHeight;
+      _canvasSize = Size(cw, ch);
       Widget picture;
       if (img == null || m.previewW == 0) {
         // jeste neni hotovy prvni nahled
@@ -378,10 +413,15 @@ class _EditorPageState extends State<EditorPage> {
             _vo = ns <= 1.01 ? Offset.zero : e.localPosition - q * ns;
           });
         },
+        child: MouseRegion(
+        cursor: _cursor,
+        onHover: deskUi ? (e) => _hover(e.localPosition) : null,
         child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onLongPressStart: (_) => m.setShowOriginal(true),
-        onLongPressEnd: (_) => m.setShowOriginal(false),
+        // na pocitaci je puvodni snimek na tlacitku a klavese B
+        onLongPressStart: deskUi ? null : (_) => m.setShowOriginal(true),
+        onLongPressEnd: deskUi ? null : (_) => m.setShowOriginal(false),
+        onSecondaryTapUp: deskUi ? _canvasMenu : null,
         onDoubleTap: () => setState(() {
           _vs = 1;
           _vo = Offset.zero;
@@ -427,8 +467,8 @@ class _EditorPageState extends State<EditorPage> {
                   ),
                 ),
               ),
-            // prepinac pred a po vlevo dole
-            Positioned(
+            // prepinac pred a po vlevo dole, na pocitaci je v horni liste
+            if (!deskUi) Positioned(
               left: 12,
               bottom: 12,
               child: GestureDetector(
@@ -459,12 +499,12 @@ class _EditorPageState extends State<EditorPage> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     color: St.cardA,
-                    child: Text('Klepni do obrázku a vyber barvu', textAlign: TextAlign.center,
+                    child: Text(byInput('Klepni do obrázku a vyber barvu', 'Klikni do obrázku a vyber barvu'), textAlign: TextAlign.center,
                         style: TextStyle(color: St.text, fontSize: 13)),
                   ),
                 ),
               ),
-            if (m.p.animated)
+            if (m.p.animated && !deskUi)
               Positioned(
                 right: 12,
                 bottom: 12,
@@ -483,7 +523,7 @@ class _EditorPageState extends State<EditorPage> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
               ),
-            if (m.showHoldHint)
+            if (m.showHoldHint && !deskUi)
               Positioned(
                 top: 12,
                 left: 16,
@@ -494,10 +534,8 @@ class _EditorPageState extends State<EditorPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(
-                          isMobile
-                              ? 'Podrž prst na obrázku a uvidíš původní snímek. Dvěma prsty obrázek přiblížíš, dvojklepnutím vrátíš.'
-                              : 'Podrž tlačítko myši na obrázku a uvidíš původní snímek. Kolečkem obrázek přiblížíš, dvojklikem vrátíš.',
+                      const Text(
+                          'Podrž prst na obrázku a uvidíš původní snímek. Dvěma prsty obrázek přiblížíš, dvojklepnutím vrátíš.',
                           style: const TextStyle(fontSize: 13)),
                       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                         TextButton(
@@ -510,6 +548,7 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               ),
           ]),
+        ),
         ),
         ),
       );
@@ -665,6 +704,13 @@ class _LayerBoxPainter extends CustomPainter {
     for (final p in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
       canvas.drawRect(Rect.fromCenter(center: p, width: k, height: k), fill);
     }
+    if (deskUi) {
+      // kolecko na otaceni nad vrstvou
+      final o = Offset(0, -h / 2 - kKnob / zoom);
+      canvas.drawLine(r.topCenter, o, Paint()..strokeWidth = px..color = St.accent);
+      canvas.drawCircle(o, 6 / zoom, fill);
+      canvas.drawCircle(o, 6 / zoom, Paint()..style = PaintingStyle.stroke..strokeWidth = px..color = St.onAccent);
+    }
     canvas.restore();
   }
 
@@ -707,14 +753,18 @@ class _GuidePainter extends CustomPainter {
 
 /// Seznam pouzitych uprav: kazdou jde odebrat, nebo vsechny najednou.
 Future<void> showEditStack(BuildContext context, EditorModel m) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: St.panel,
-    builder: (ctx) => SizedBox(
-      height: MediaQuery.of(ctx).size.height * 0.55,
-      child: ListenableBuilder(
+  return showSheet<void>(context,
+      builder: (ctx, _) => SizedBox(height: MediaQuery.of(ctx).size.height * 0.55, child: EditStack(m)));
+}
+
+/// Vsechny pouzite upravy, kazda jde samostatne odebrat.
+class EditStack extends StatelessWidget {
+  final EditorModel m;
+  const EditStack(this.m, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
         listenable: m,
         builder: (ctx, _) {
           final items = m.appliedEdits();
@@ -755,7 +805,7 @@ Future<void> showEditStack(BuildContext context, EditorModel m) {
             ),
           ]);
         },
-      ),
-    ),
-  );
+      );
+  }
 }
+

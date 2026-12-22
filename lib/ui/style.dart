@@ -254,6 +254,10 @@ class St {
           );
     return ThemeData(
       useMaterial3: true,
+      // na pocitaci hustsi ovladani a popisky az po chvilce, na telefonu velke plochy pro prst
+      visualDensity: isMobile ? VisualDensity.standard : VisualDensity.compact,
+      materialTapTargetSize: isMobile ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      tooltipTheme: isMobile ? null : const TooltipThemeData(waitDuration: Duration(milliseconds: 450)),
       brightness: light ? Brightness.light : Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,

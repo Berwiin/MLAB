@@ -6,6 +6,7 @@ import 'dither.dart';
 import 'dither_core.dart';
 import 'frame.dart';
 import 'fx.dart';
+import 'fx_turn.dart';
 import 'looks.dart';
 import 'fx_util.dart';
 import 'grade.dart';
@@ -954,7 +955,7 @@ BaseOut renderBase(RenderJob job) {
     if (it.mask.active || part) {
       // maska a viditelnost: vysledek se smicha s obrazem pred efektem
       final before = Uint8List.fromList(out.rgba);
-      fxById(it.id).apply(out, c, it.paramsAt(job.phase));
+      applyFx(fxById(it.id), out, c, it.paramsAt(job.phase));
       final a = it.mask.active
           ? maskAlpha(it.mask, Frame(out.w, out.h, before), subject: subj())
           : (Float32List(out.w * out.h)..fillRange(0, out.w * out.h, 1.0));
@@ -965,7 +966,7 @@ BaseOut renderBase(RenderJob job) {
       }
       blendMasked(out, before, a);
     } else {
-      fxById(it.id).apply(out, c, it.paramsAt(job.phase));
+      applyFx(fxById(it.id), out, c, it.paramsAt(job.phase));
     }
   }
   return BaseOut(out, g.grid.w, subj());

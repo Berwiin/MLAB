@@ -4,8 +4,27 @@ source "$(dirname "$0")/common.sh"
 make_platform windows
 
 perl -pi -e 's/set\(BINARY_NAME "[^"]*"\)/set(BINARY_NAME "MLAB")/' windows/CMakeLists.txt
-perl -pi -e 's/L"dithr"/L"MLAB"/; s/Win32Window::Size size\(\d+, \d+\)/Win32Window::Size size(1080, 700)/' windows/runner/main.cpp
+perl -pi -e 's/L"dithr"/L"MLAB"/; s/Win32Window::Size size\(\d+, \d+\)/Win32Window::Size size(1360, 840)/' windows/runner/main.cpp
 perl -pi -e 's/"dithr"/"MLAB"/g; s/dithr\.exe/MLAB.exe/g' windows/runner/Runner.rc
+
+# okno nejde zmensit pod velikost, kam se vejdou vsechny panely
+python - <<'PY'
+p = 'windows/runner/win32_window.cpp'
+s = open(p, encoding='utf-8').read()
+a = '    case WM_DPICHANGED: {'
+assert a in s
+if 'WM_GETMINMAXINFO' not in s:
+    s = s.replace(a, '''    case WM_GETMINMAXINFO: {
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      double scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+      auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+      info->ptMinTrackSize.x = static_cast<LONG>(980 * scale);
+      info->ptMinTrackSize.y = static_cast<LONG>(640 * scale);
+      return 0;
+    }
+''' + a, 1)
+    open(p, 'w', encoding='utf-8').write(s)
+PY
 
 flutter pub get
 dart run flutter_launcher_icons -f ci/icons/windows.yaml

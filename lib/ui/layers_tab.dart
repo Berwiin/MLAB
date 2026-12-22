@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/algos.dart';
 import '../engine/palettes.dart';
@@ -89,21 +90,13 @@ class LayersView extends StatelessWidget {
 
 /// Nastaveni jedne masky stylu. Zavira se tazenim dolu.
 Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    barrierColor: Colors.black26,
-    backgroundColor: St.panel,
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.55,
-      minChildSize: 0.2,
-      maxChildSize: 0.92,
-      builder: (ctx, controller) => ListenableBuilder(
+  return showSheet<void>(
+    context,
+    initial: 0.55, min: 0.2, max: 0.92, dock: true,barrier: Colors.black26,
+    builder: (ctx, controller) => ListenableBuilder(
         listenable: m,
         builder: (ctx, _) {
-          if (index >= m.p.layers.length) return const SizedBox(height: 80);
+          if (index >= m.p.layers.length) return sheetGone(ctx);
           final l = m.p.layers[index];
           return ListView(
             controller: controller,
@@ -157,7 +150,7 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
                 const SectionLabel('Paleta'),
                 SizedBox(
                   height: 54,
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                  child: HList(children: [
                     for (var i = 0; i < kPalettes.length; i++)
                       GestureDetector(
                         onTap: () => m.change((x) {
@@ -202,6 +195,5 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
           );
         },
       ),
-    ),
   );
 }

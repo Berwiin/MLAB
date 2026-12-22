@@ -5,7 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'desk.dart';
 import 'lang.dart';
+import '../engine/frame.dart' show clampInt;
 import '../engine/timeline.dart';
 import 'model.dart';
 
@@ -91,6 +93,19 @@ class _VideoTimelineState extends State<VideoTimeline> {
       listenable: m,
       builder: (context, _) {
         if (m.video == null) return const SizedBox.shrink();
+        if (deskUi) {
+          return Container(
+            color: _R.bg,
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _deskTools(),
+              const SizedBox(height: 4),
+              _overview(),
+              const SizedBox(height: 4),
+              _deskTimeline(),
+            ]),
+          );
+        }
         return Container(
           color: _R.bg,
           padding: const EdgeInsets.only(top: 4, bottom: 2),
@@ -188,7 +203,264 @@ class _VideoTimelineState extends State<VideoTimeline> {
 
   // ----- hlavni casova osa -----
 
-  double _xOf(int seqMs) => _labelW + (_w - _labelW) / 2 + (seqMs - m.scrubMs) * k;
+  /// Telefon: ukazatel stoji uprostred a osa jede pod nim. Pocitac: osa stoji a jede ukazatel.
+  double _xOf(int seqMs) => deskUi
+      ? _labelW + 10 + (seqMs - _view) * k
+      : _labelW + (_w - _labelW) / 2 + (seqMs - m.scrubMs) * k;
+
+  // ----- ovladani mysi (pocitac) -----
+
+  double _view = 0; // cas na levem okraji osy
+  bool _wasPlaying = false;
+  int _lastScrub = 0;
+  int _mode = 0; // co dela tazeni: 1 ukazatel, 2 klip, 3 posun osy
+  Offset _down = Offset.zero;
+
+  double get _span => max(1.0, (_w - _labelW - 20) / k); // kolik ms se vejde
+
+  void _setView(double v) => _view = v.clamp(0.0, max(0.0, m.seqLengthMs - _span * 0.6)).toDouble();
+
+  int _msAt(double x) => clampInt((_view + (x - _labelW - 10) / k).round(), 0, max(0, m.seqLengthMs - 1));
+
+  /// Priblizeni, pri kterem zustane na miste cas pod kurzorem.
+  void _zoomAt(double f, double x) {
+    final t = _view + (x - _labelW - 10) / k;
+    setState(() {
+      _k = (k * f).clamp(0.002, 0.6).toDouble();
+      _setView(t - (x - _labelW - 10) / k);
+    });
+  }
+
+  void _clipMenu(TapUpDetails d) {
+    final i = _clipAtX(d.localPosition.dx);
+    if (i < 0 || d.localPosition.dy < _rulerH) return;
+    if (m.selClip != i) m.selectClip(i);
+    showContextMenu(context, d.globalPosition, [
+      Cmd('Rozdělit tady', () {
+        m.scrubTo(_msAt(d.localPosition.dx), delayMs: 10);
+        _split();
+      }),
+      Cmd('Duplikovat klip', () => m.duplicateClipAt(i)),
+      Cmd('Smazat klip', m.clips.length > 1 ? () => m.deleteClipAt(i) : null),
+      null,
+      Cmd('Rychlost klipu…', () => _speedSheet(i)),
+      Cmd('Klip pozpátku', () => m.reverseClipAt(i)),
+    ]);
+  }
+
+  void _split() {
+    if (!m.splitAtPlayhead()) _toast('Playhead je moc blízko střihu');
+  }
+
+  Widget _deskTimeline() {
+    return LayoutBuilder(builder: (context, c) {
+      _w = c.maxWidth;
+      if (_kFor != m.video?.path) {
+        _kFor = m.video?.path;
+        _k = null;
+        _view = 0;
+      }
+      _k ??= ((_w - _labelW - 40) / max(1, m.seqLengthMs)).clamp(0.002, 0.6).toDouble();
+      // pri prehravani a skocich zustane ukazatel videt
+      if (m.scrubMs != _lastScrub || m.videoPlaying != _wasPlaying) {
+        if (_mode == 0 && (m.scrubMs < _view || m.scrubMs > _view + _span)) {
+          _setView(m.scrubMs - _span * 0.1);
+        }
+        _lastScrub = m.scrubMs;
+        _wasPlaying = m.videoPlaying;
+      }
+      final sel = m.selClip;
+      final handles = <Widget>[];
+      if (sel >= 0 && sel < m.clips.length && _dragFrom < 0) {
+        final r = _clipX(sel);
+        handles
+          ..add(_handle(sel, true, r.x0))
+          ..add(_handle(sel, false, r.x1));
+      }
+      return Listener(
+        // kolecko posouva osu, s Ctrl nebo Command priblizuje
+        onPointerSignal: (e) {
+          if (e is! PointerScrollEvent) return;
+          final keys = HardwareKeyboard.instance;
+          if (keys.isControlPressed || keys.isMetaPressed) {
+            _zoomAt(e.scrollDelta.dy > 0 ? 0.85 : 1.18, e.localPosition.dx);
+          } else {
+            final d = e.scrollDelta.dx.abs() > e.scrollDelta.dy.abs() ? e.scrollDelta.dx : e.scrollDelta.dy;
+            setState(() => _setView(_view + d / k));
+          }
+        },
+        onPointerDown: (e) => _down = e.localPosition,
+        child: SizedBox(
+          height: _rulerH + _trackH + 8,
+          child: Stack(clipBehavior: Clip.hardEdge, children: [
+            Positioned.fill(
+              child: MouseRegion(
+                cursor: _dragFrom >= 0 ? SystemMouseCursors.grabbing : SystemMouseCursors.basic,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) {
+                    if (d.localPosition.dy < _rulerH) {
+                      m.scrubTo(_msAt(d.localPosition.dx), delayMs: 20);
+                      return;
+                    }
+                    final i = _clipAtX(d.localPosition.dx);
+                    if (i >= 0) {
+                      if (m.selClip != i) m.selectClip(i);
+                    } else {
+                      if (m.selClip >= 0) m.selectClip(m.selClip); // klik mimo zrusi vyber
+                      m.scrubTo(_msAt(d.localPosition.dx), delayMs: 20);
+                    }
+                  },
+                  onSecondaryTapUp: _clipMenu,
+                  onScaleStart: (d) {
+                    _kStart = k;
+                    // misto stisku, ne misto, kde uz mys ujela
+                    final p = d.pointerCount >= 2 ? d.localFocalPoint : _down;
+                    final i = p.dy < _rulerH ? -1 : _clipAtX(p.dx);
+                    final nearHead = (p.dx - _xOf(m.scrubMs)).abs() < 6;
+                    if (d.pointerCount >= 2) {
+                      _mode = 3;
+                    } else if (i >= 0 && !nearHead && m.clips.length > 1) {
+                      _mode = 2;
+                      m.stopVideo(regrab: false);
+                      setState(() {
+                        _dragFrom = i;
+                        _dragX = d.localFocalPoint.dx;
+                        _dropAt = _dropIndex(_dragX);
+                      });
+                    } else {
+                      _mode = 1;
+                      m.scrubTo(_msAt(d.localFocalPoint.dx), delayMs: 30);
+                    }
+                  },
+                  onScaleUpdate: (d) {
+                    switch (_mode) {
+                      case 1:
+                        m.scrubTo(_msAt(d.localFocalPoint.dx), delayMs: 40);
+                      case 2:
+                        setState(() {
+                          _dragX = d.localFocalPoint.dx;
+                          _dropAt = _dropIndex(_dragX);
+                        });
+                      case 3:
+                        // trackpad: dva prsty posouvaji, roztazeni priblizuje
+                        final x = d.localFocalPoint.dx;
+                        final t = _view + (x - _labelW - 10) / k;
+                        setState(() {
+                          _k = (_kStart * d.scale).clamp(0.002, 0.6).toDouble();
+                          _setView(t - (x - _labelW - 10) / k - d.focalPointDelta.dx / k);
+                        });
+                    }
+                  },
+                  onScaleEnd: (_) {
+                    final from = _dragFrom, to = _dropAt;
+                    setState(() {
+                      _mode = 0;
+                      _dragFrom = -1;
+                      _dropAt = -1;
+                    });
+                    if (from >= 0 && to >= 0 && to != from) m.moveClipTo(from, to);
+                  },
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _TrackPainter(
+                        m: m,
+                        k: k,
+                        labelW: _labelW,
+                        rulerH: _rulerH,
+                        trackH: _trackH,
+                        xOf: _xOf,
+                        clipX: _clipX,
+                        dragFrom: _dragFrom,
+                        dragX: _dragX,
+                        dropAt: _dropAt,
+                        trimIdx: _trimIdx,
+                        view: _view,
+                        repaint: m.filmTick,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ...handles,
+          ]),
+        ),
+      );
+    });
+  }
+
+  /// Jedna lista: vlevo cas a strih, uprostred prehravani, vpravo priblizeni osy.
+  Widget _deskTools() {
+    final has = _target >= 0 && _target < m.clips.length;
+    final c = has ? m.clips[_target] : null;
+    final cmd = Theme.of(context).platform == TargetPlatform.macOS ? '⌘' : 'Ctrl+';
+    Widget b(IconData i, String tip, VoidCallback? f, {String? key, bool on = false, double size = 18}) => SizedBox(
+          width: 32,
+          height: 30,
+          child: IconButton(
+            tooltip: key == null ? tr(tip) : '${tr(tip)} ($key)',
+            onPressed: f,
+            padding: EdgeInsets.zero,
+            icon: Icon(i, size: size, color: f == null ? _R.dim.withOpacity(0.4) : (on ? _R.sel : _R.text)),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(children: [
+        Expanded(
+          child: Row(children: [
+            Flexible(
+              child: Text(timecode(m.scrubMs, fps: EditorModel.timelineFps),
+                  maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+                  style: _mono.copyWith(color: _R.sel, fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            Flexible(
+              child: Text('  / ${timecode(m.seqLengthMs, fps: EditorModel.timelineFps)}',
+                  maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+                  style: _mono.copyWith(color: _R.dim, fontSize: 12)),
+            ),
+            const SizedBox(width: 12),
+            b(Icons.content_cut_rounded, 'Rozdělit', _split, key: '${cmd}B'),
+            b(Icons.library_add_outlined, 'Duplikovat', has ? () => m.duplicateClipAt(_target) : null, key: '${cmd}D'),
+            b(Icons.delete_outline_rounded, 'Smazat',
+                has && m.clips.length > 1 ? () => m.deleteClipAt(_target) : null),
+            b(Icons.speed_rounded, 'Rychlost', has ? () => _speedSheet(_target) : null, on: c != null && c.speed != 1),
+            b(Icons.swap_horiz_rounded, 'Pozpátku', has ? () => m.reverseClipAt(_target) : null,
+                on: c != null && c.reverse),
+          ]),
+        ),
+        b(Icons.skip_previous_rounded, 'Předchozí střih', () => m.jumpEdit(false), key: '↑', size: 20),
+        b(Icons.chevron_left_rounded, 'Snímek zpět', () => m.stepFrame(-1), key: '←', size: 20),
+        Container(
+          width: 40,
+          height: 30,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(color: _R.button, borderRadius: BorderRadius.circular(6)),
+          child: IconButton(
+            tooltip: '${tr(m.videoPlaying ? 'Pauza' : 'Přehrát')} (${tr('mezerník')})',
+            padding: EdgeInsets.zero,
+            onPressed: m.toggleVideoPlay,
+            icon: Icon(m.videoPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: _R.text, size: 22),
+          ),
+        ),
+        b(Icons.chevron_right_rounded, 'Snímek vpřed', () => m.stepFrame(1), key: '→', size: 20),
+        b(Icons.skip_next_rounded, 'Další střih', () => m.jumpEdit(true), key: '↓', size: 20),
+        Expanded(
+          child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            Text(clipCount(m.clips.length), style: const TextStyle(color: _R.dim, fontSize: 11)),
+            const SizedBox(width: 10),
+            b(Icons.zoom_out_rounded, 'Oddálit', () => _zoomAt(0.7, _xOf(m.scrubMs))),
+            b(Icons.zoom_in_rounded, 'Přiblížit', () => _zoomAt(1.45, _xOf(m.scrubMs))),
+            b(Icons.fit_screen_outlined, 'Celý střih na šířku', () => setState(() {
+                  _k = null;
+                  _view = 0;
+                })),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   /// Vizualni posun klipu od [_trimIdx] dal pri orezu leveho okraje, aby okraj jel s prstem.
   int get _shiftMs {
@@ -426,10 +698,12 @@ class _VideoTimelineState extends State<VideoTimeline> {
       s == s.roundToDouble() ? s.toStringAsFixed(0) : decimals(s.toString());
 
   void _speedSheet(int i) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: _R.panel,
-      builder: (ctx) {
+    showSheet<void>(
+      context,
+      color: _R.panel,
+      handle: false,
+      deskWidth: 420,
+      builder: (ctx, _) {
         final cur = m.clips[i].speed;
         return SafeArea(
           child: Padding(
@@ -505,6 +779,7 @@ class _TrackPainter extends CustomPainter {
   final double dragX;
   final int dropAt;
   final int trimIdx;
+  final double? view; // cas vlevo na pocitaci, na telefonu je ukazatel uprostred
 
   _TrackPainter({
     required this.m,
@@ -518,6 +793,7 @@ class _TrackPainter extends CustomPainter {
     required this.dragX,
     required this.dropAt,
     required this.trimIdx,
+    this.view,
     super.repaint,
   });
 
@@ -575,8 +851,9 @@ class _TrackPainter extends CustomPainter {
     _text(canvas, 'V1', Offset(7, top + trackH / 2 - 7),
         const TextStyle(color: _R.text, fontSize: 11, fontWeight: FontWeight.w700));
 
-    // playhead uprostred
+    // playhead
     final px = xOf(m.scrubMs);
+    if (px < labelW - 2 || px > w + 6) return;
     final ph = Paint()..color = _R.playhead;
     canvas.drawRect(Rect.fromLTWH(px - 0.75, 4, 1.5, size.height - 4), ph);
     final cap = Path()
@@ -600,8 +877,9 @@ class _TrackPainter extends CustomPainter {
       }
     }
     final minor = major ~/ 5;
-    final t0 = m.scrubMs - ((w - labelW) / 2 + 4) / k;
-    final t1 = m.scrubMs + ((w - labelW) / 2 + 4) / k;
+    final v = view;
+    final t0 = v ?? m.scrubMs - ((w - labelW) / 2 + 4) / k;
+    final t1 = v != null ? v + (w - labelW) / k : m.scrubMs + ((w - labelW) / 2 + 4) / k;
     final len = m.seqLengthMs;
     final p = Paint()..color = _R.tick;
     final first = (max(0, t0) / minor).floor() * minor;

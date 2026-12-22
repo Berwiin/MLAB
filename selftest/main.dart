@@ -141,6 +141,19 @@ Future<void> tab(int i) async {
   Element? found;
   void walk(Element e) {
     if (e.widget is TabBarView) found = e;
+    // pocitac: svisly pruh s nastroji
+    if (e.widget.key == ValueKey('rail_$i')) {
+      void tap(Element x) {
+        final w = x.widget;
+        if (w is InkWell) {
+          w.onTap?.call();
+        } else {
+          x.visitChildren(tap);
+        }
+      }
+
+      e.visitChildren(tap);
+    }
     e.visitChildren(walk);
   }
 
