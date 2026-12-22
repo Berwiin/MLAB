@@ -59,26 +59,39 @@ class VideoFrames {
   }
 }
 
-/// Ukladani MP4 na Windows (jinde to dela flutter_quick_video_encoder).
-class WindowsMp4 {
+/// Ukladani MP4 na Windows, iOS a macOS (na Androidu to dela flutter_quick_video_encoder).
+class SystemMp4 {
   static Future<void> start(
       {required String path, required int width, required int height, required int fps, required int bitrate}) async {
+    if (!Platform.isWindows) {
+      return _apple('encStart', {'path': path, 'w': width, 'h': height, 'fps': fps, 'bitrate': bitrate});
+    }
     final err = await Isolate.run(() => _winEncStart(path, width, height, fps, bitrate));
     if (err != null) throw VideoFramesException(err);
   }
 
   static Future<void> addFrame(Uint8List rgba) async {
+    if (!Platform.isWindows) return _apple('encFrame', {'rgba': rgba});
     final data = TransferableTypedData.fromList([rgba]);
     final err = await Isolate.run(() => _winEncFrame(data));
     if (err != null) throw VideoFramesException(err);
   }
 
   static Future<void> finish() async {
+    if (!Platform.isWindows) return _apple('encFinish', null);
     final err = await Isolate.run(() {
       final w = _Win();
       return w.encFinish() == 1 ? null : 'MP4 se nepodařilo uložit (${w.code})';
     });
     if (err != null) throw VideoFramesException(err);
+  }
+
+  static Future<void> _apple(String method, Object? args) async {
+    try {
+      await VideoFrames._channel.invokeMethod<void>(method, args);
+    } on PlatformException catch (e) {
+      throw VideoFramesException(e.message ?? 'MP4 se nepodařilo uložit');
+    }
   }
 }
 

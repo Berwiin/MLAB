@@ -237,8 +237,8 @@ Future<File> exportMp4({
 
 Future<void> _mp4Start(String path, Frame f, int fps) {
   final bitrate = clampInt((f.w * f.h * fps * 0.2).round(), 1000000, 30000000);
-  if (Platform.isWindows) {
-    return WindowsMp4.start(path: path, width: f.w, height: f.h, fps: fps, bitrate: bitrate);
+  if (!Platform.isAndroid) {
+    return SystemMp4.start(path: path, width: f.w, height: f.h, fps: fps, bitrate: bitrate);
   }
   return FlutterQuickVideoEncoder.setup(
     width: f.w,
@@ -254,12 +254,12 @@ Future<void> _mp4Start(String path, Frame f, int fps) {
 }
 
 Future<void> _mp4Frame(Frame f, Uint8List silence) async {
-  if (Platform.isWindows) return WindowsMp4.addFrame(f.rgba);
+  if (!Platform.isAndroid) return SystemMp4.addFrame(f.rgba);
   await FlutterQuickVideoEncoder.appendVideoFrame(f.rgba);
   await FlutterQuickVideoEncoder.appendAudioFrame(silence);
 }
 
-Future<void> _mp4Finish() => Platform.isWindows ? WindowsMp4.finish() : FlutterQuickVideoEncoder.finish();
+Future<void> _mp4Finish() => !Platform.isAndroid ? SystemMp4.finish() : FlutterQuickVideoEncoder.finish();
 
 Future<File> exportPng(Uint8List bytes) async {
   final dir = await tempDir();

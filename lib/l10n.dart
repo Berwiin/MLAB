@@ -717,4 +717,7 @@ const Map<String, String> kEnglish = {
   "Video se nepodařilo otevřít": "Could not open the video",
   "Video nemá obrazovou stopu nebo ho systém neumí přehrát": "The video has no picture track or the system cannot play it",
   "Windows nemá kodek pro tohle video. U videí z iPhonu nainstaluj z Microsoft Store „Rozšíření pro video HEVC“.": "Windows has no codec for this video. For iPhone videos, install HEVC Video Extensions from the Microsoft Store.",
+  "MP4 se nepodařilo vytvořit": "Could not create the MP4",
+  "MP4 se nepodařilo uložit": "Could not save the MP4",
+  "Snímek se nepodařilo uložit do MP4": "Could not write a frame to the MP4",
 };

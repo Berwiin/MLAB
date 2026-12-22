@@ -6,6 +6,7 @@ import Cocoa
 import FlutterMacOS
 #endif
 import AVFoundation
+import CoreVideo
 
 /// Snimky z videa pres AVAssetImageGenerator: presny cas, spravne otoceni, HDR prevedene na SDR.
 public class VideoFramesPlugin: NSObject, FlutterPlugin {
@@ -34,6 +35,12 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
           return self.open(args["path"] as? String ?? "")
         case "frame":
           return self.frame(args["path"] as? String ?? "", ms: args["ms"] as? Int ?? 0, maxW: args["maxW"] as? Int ?? 640)
+        case "encStart":
+          return self.encStart(args)
+        case "encFrame":
+          return self.encFrame((args["rgba"] as? FlutterStandardTypedData)?.data ?? Data())
+        case "encFinish":
+          return self.encFinish()
         case "close":
           self.path = ""
           self.generator = nil
@@ -44,6 +51,121 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
       }
       DispatchQueue.main.async { result(out) }
     }
+  }
+
+  // MARK: ukladani MP4 (H.264, barvy BT.709)
+
+  private var writer: AVAssetWriter?
+  private var input: AVAssetWriterInput?
+  private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+  private var encW = 0, encH = 0, encFps = 30, encIndex = 0
+
+  private func encError(_ text: String) -> FlutterError {
+    let e = writer?.error
+    writer?.cancelWriting()
+    writer = nil
+    input = nil
+    adaptor = nil
+    return fail(e == nil ? text : "\(text) (\(e!.localizedDescription))")
+  }
+
+  private func encStart(_ a: [String: Any]) -> Any? {
+    guard let p = a["path"] as? String, let w = a["w"] as? Int, let h = a["h"] as? Int,
+          let fps = a["fps"] as? Int, let bitrate = a["bitrate"] as? Int else { return fail("MP4 se nepodařilo vytvořit") }
+    let url = URL(fileURLWithPath: p)
+    try? FileManager.default.removeItem(at: url)
+    guard let wr = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return fail("MP4 se nepodařilo vytvořit") }
+    let settings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: w,
+      AVVideoHeightKey: h,
+      AVVideoColorPropertiesKey: [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+      ],
+      AVVideoCompressionPropertiesKey: [
+        AVVideoAverageBitRateKey: bitrate,
+        AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+        AVVideoExpectedSourceFrameRateKey: fps,
+      ],
+    ]
+    let inp = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    inp.expectsMediaDataInRealTime = false
+    let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: inp, sourcePixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferWidthKey as String: w,
+      kCVPixelBufferHeightKey as String: h,
+    ])
+    guard wr.canAdd(inp) else { return fail("MP4 se nepodařilo vytvořit") }
+    wr.add(inp)
+    writer = wr
+    input = inp
+    adaptor = ad
+    encW = w
+    encH = h
+    encFps = max(1, fps)
+    encIndex = 0
+    guard wr.startWriting() else { return encError("MP4 se nepodařilo vytvořit") }
+    wr.startSession(atSourceTime: .zero)
+    return nil
+  }
+
+  private func encFrame(_ data: Data) -> Any? {
+    guard let wr = writer, let inp = input, let ad = adaptor, data.count >= encW * encH * 4 else {
+      return encError("Snímek se nepodařilo uložit do MP4")
+    }
+    var waited = 0
+    while !inp.isReadyForMoreMediaData && wr.status == .writing && waited < 5000 {
+      usleep(2000)
+      waited += 2
+    }
+    var made: CVPixelBuffer?
+    if let pool = ad.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) }
+    guard wr.status == .writing, inp.isReadyForMoreMediaData, let pb = made else {
+      return encError("Snímek se nepodařilo uložit do MP4")
+    }
+    CVBufferSetAttachment(pb, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+    CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+    CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+    CVPixelBufferLockBaseAddress(pb, [])
+    if let base = CVPixelBufferGetBaseAddress(pb) {
+      let stride = CVPixelBufferGetBytesPerRow(pb), w = encW, h = encH
+      let dst = base.assumingMemoryBound(to: UInt8.self)
+      data.withUnsafeBytes { raw in
+        let src = raw.bindMemory(to: UInt8.self).baseAddress!
+        for y in 0..<h {
+          var s = src + y * w * 4
+          var d = dst + y * stride
+          for _ in 0..<w {
+            d[0] = s[2]
+            d[1] = s[1]
+            d[2] = s[0]
+            d[3] = 255
+            s += 4
+            d += 4
+          }
+        }
+      }
+    }
+    CVPixelBufferUnlockBaseAddress(pb, [])
+    let t = CMTime(value: CMTimeValue(encIndex), timescale: CMTimeScale(encFps))
+    encIndex += 1
+    return ad.append(pb, withPresentationTime: t) ? nil : encError("Snímek se nepodařilo uložit do MP4")
+  }
+
+  private func encFinish() -> Any? {
+    guard let wr = writer, let inp = input else { return fail("MP4 se nepodařilo uložit") }
+    inp.markAsFinished()
+    wr.endSession(atSourceTime: CMTime(value: CMTimeValue(encIndex), timescale: CMTimeScale(encFps)))
+    let done = DispatchSemaphore(value: 0)
+    wr.finishWriting { done.signal() }
+    _ = done.wait(timeout: .now() + 60)
+    if wr.status != .completed { return encError("MP4 se nepodařilo uložit") }
+    writer = nil
+    input = nil
+    adaptor = nil
+    return nil
   }
 
   private func fail(_ text: String) -> FlutterError {
