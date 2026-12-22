@@ -244,7 +244,7 @@ class PixelToggle extends StatelessWidget {
             Icon(icon, size: 14, color: selected ? St.onAccent : const Color(0xFFFFB300)),
             const SizedBox(width: 4),
           ],
-          Text(label.toUpperCase(),
+          Text(tr(label).toUpperCase(),
               style: TextStyle(
                   fontSize: 11,
                   fontFamily: St.font,

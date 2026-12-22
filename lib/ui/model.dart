@@ -173,6 +173,7 @@ class EditorModel extends ChangeNotifier {
       showHoldHint = !hideHoldHint;
       _currentId = historyId ?? await _newHistory(bytes: bytes);
     });
+    if (error != null) return _openFailed();
     await render();
   }
 
@@ -181,6 +182,7 @@ class EditorModel extends ChangeNotifier {
     if (historyId == null) _clearScene();
     _stopPlay();
     stillBytes = null;
+    _currentId = historyId;
     _clearThumbs();
     await _guard(() async {
       var src = path;
@@ -199,8 +201,26 @@ class EditorModel extends ChangeNotifier {
       scrubMs = 0;
       await _grabPreviewFrame();
     });
+    if (error != null) return _openFailed(isNew: historyId == null);
     await render();
     _buildFilmstrip();
+  }
+
+  /// Soubor nejde otevrit: na platne zustane jen duvod, zadny stary obrazek.
+  Future<void> _openFailed({bool isNew = false}) async {
+    final id = _currentId;
+    _src = null;
+    video = null;
+    stillBytes = null;
+    originalPng = null;
+    _currentId = null;
+    _clearPreview();
+    notifyListeners();
+    if (isNew && id != null) {
+      try {
+        await (await _historyDir(id)).delete(recursive: true);
+      } catch (_) {}
+    }
   }
 
   /// Zavre aktualni fotku a vrati se na uvodni obrazovku s historii.
@@ -1573,17 +1593,6 @@ class EditorModel extends ChangeNotifier {
     } catch (_) {}
     history.remove(it);
     notifyListeners();
-  }
-
-  Future<void> _loadLast() async {
-    try {
-      final f = await _file('dithr_last.json');
-      if (!await f.exists()) return;
-      final j = jsonDecode(await f.readAsString()) as Map;
-      p = Params.fromJson(Map<String, dynamic>.from(j));
-      notifyListeners();
-      render();
-    } catch (_) {}
   }
 
   Future<void> _loadPresets() async {

@@ -42,12 +42,20 @@ class StyleTab extends StatelessWidget {
       // prepinac celkovy styl a masky ma pevnou vysku, takze nic neposkoci
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-        child: Row(children: [
-          PixelToggle(label: 'Celkový styl', selected: m.styleView == 0, onTap: () => m.setStyleView(0)),
-          const SizedBox(width: 6),
-          PixelToggle(
-              label: tr('Masky ({0})', [p.layers.length]), selected: m.styleView == 1, onTap: () => m.setStyleView(1)),
-        ]),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(children: [
+              PixelToggle(label: 'Celkový styl', selected: m.styleView == 0, onTap: () => m.setStyleView(0)),
+              const SizedBox(width: 6),
+              PixelToggle(
+                  label: tr('Masky ({0})', [p.layers.length]),
+                  selected: m.styleView == 1,
+                  onTap: () => m.setStyleView(1)),
+            ]),
+          ),
+        ),
       ),
       Expanded(child: m.styleView == 1 ? LayersView(m) : _overall(context, p, algo, thumbs)),
     ]);

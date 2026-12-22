@@ -94,7 +94,10 @@ class SceneTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layers = m.p.scene;
-    return Column(children: [
+    return ReorderableListView.builder(
+      key: const PageStorageKey('vrstvy'),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+      header: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -138,36 +141,8 @@ class SceneTab extends StatelessWidget {
           TextButton(onPressed: () => _editSubject(context), child: const Text('Ručně')),
         ]),
       ),
-      Expanded(
-        child: ReorderableListView.builder(
-          key: const PageStorageKey('vrstvy'),
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-          buildDefaultDragHandles: false,
-          itemCount: layers.length,
-          // nahore je nejvyssi vrstva, v datech je na konci seznamu
-          onReorder: (from, to) {
-            final n = layers.length;
-            final a = n - 1 - from;
-            var b = n - 1 - (to > from ? to - 1 : to);
-            m.change((x) {
-              final l = x.scene.removeAt(a);
-              if (b > x.scene.length) b = x.scene.length;
-              x.scene.insert(b, l);
-            }, instant: true);
-          },
-          itemBuilder: (context, i) {
-            final idx = layers.length - 1 - i;
-            final l = layers[idx];
-            return _Track(
-              key: ValueKey(l.id),
-              m: m,
-              index: idx,
-              listIndex: i,
-            );
-          },
-        ),
-      ),
-      Container(
+      ]),
+      footer: Container(
         height: 46,
         margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -186,8 +161,29 @@ class SceneTab extends StatelessWidget {
           ),
         ]),
       ),
-      const SizedBox(height: 6),
-    ]);
+      buildDefaultDragHandles: false,
+      itemCount: layers.length,
+      // nahore je nejvyssi vrstva, v datech je na konci seznamu
+      onReorder: (from, to) {
+        final n = layers.length;
+        final a = n - 1 - from;
+        var b = n - 1 - (to > from ? to - 1 : to);
+        m.change((x) {
+          final l = x.scene.removeAt(a);
+          if (b > x.scene.length) b = x.scene.length;
+          x.scene.insert(b, l);
+        }, instant: true);
+      },
+      itemBuilder: (context, i) {
+        final idx = layers.length - 1 - i;
+        final l = layers[idx];
+        return Padding(
+          key: ValueKey(l.id),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: _Track(m: m, index: idx, listIndex: i),
+        );
+      },
+    );
   }
 }
 
@@ -195,7 +191,7 @@ class _Track extends StatelessWidget {
   final EditorModel m;
   final int index; // index v datech
   final int listIndex; // index v seznamu (pro tazeni)
-  const _Track({super.key, required this.m, required this.index, required this.listIndex});
+  const _Track({required this.m, required this.index, required this.listIndex});
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +276,7 @@ Future<void> showSceneLayerSheet(BuildContext context, EditorModel m, int index)
             children: [
               Row(children: [
                 Expanded(
-                  child: Text(kLayerTypes[l.type].toUpperCase(),
+                  child: Text(tr(kLayerTypes[l.type]).toUpperCase(),
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 2)),
                 ),
                 IconButton(

@@ -353,8 +353,7 @@ bool openVideo(const wchar_t* path) {
   UINT32 num = 1, den = 1;
   if (SUCCEEDED(MFGetAttributeRatio(n.p, MF_MT_PIXEL_ASPECT_RATIO, &num, &den)) && num && den) v->par = num / (double)den;
   UINT32 q = 0;
-  // MF uvadi otoceni proti smeru hodin, my otacime po smeru
-  if (SUCCEEDED(n->GetUINT32(MF_MT_VIDEO_ROTATION, &q))) v->rot = (int)((360 - q % 360) % 360);
+  if (SUCCEEDED(n->GetUINT32(MF_MT_VIDEO_ROTATION, &q))) v->rot = (int)(q % 360);
   q = 0;
   if (SUCCEEDED(n->GetUINT32(MF_MT_TRANSFER_FUNCTION, &q)) && (q == 15 || q == 16)) {  // 2084 (PQ), HLG
     v->hdr = v->pixels != Pixels::rgb32;

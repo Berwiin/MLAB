@@ -75,7 +75,7 @@ class _ThumbList extends StatelessWidget {
                     if (showHeader)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                        child: Text(groups[i].toUpperCase(),
+                        child: Text(tr(groups[i]).toUpperCase(),
                             style: TextStyle(
                                 fontSize: 11, letterSpacing: 1.4, color: St.t38)),
                       ),

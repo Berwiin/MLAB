@@ -266,6 +266,9 @@ Future<void> _run() async {
     await step('video $file otevreni', () async {
       m.activeTool = 0;
       await m.loadVideo(await assetFile(file));
+      if (Platform.isWindows && file.startsWith('hevc') && (m.error ?? '').contains('HEVC')) {
+        return 'bez kodeku HEVC srozumitelna hlaska: ${m.error}';
+      }
       check(m.error == null, 'chyba: ${m.error}');
       check(m.video != null, 'video se neotevrelo');
       final v = m.video!;
@@ -275,6 +278,7 @@ Future<void> _run() async {
       return '${v.w}x${v.h}, ${v.durationMs} ms';
     });
     await step('video $file snimky', () async {
+      if (Platform.isWindows && m.video == null) return 'preskoceno, chybi kodek';
       final v = m.video!;
       final diffs = <String>[];
       var worst = 0;
