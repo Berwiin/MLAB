@@ -9,6 +9,9 @@ on:
         description: 'Jen nektere systemy (napr. windows,macos), prazdne = vsechny'
         default: ''
 
+permissions:
+  contents: write
+
 env:
   MLAB_TARGET: selftest/main.dart
 
@@ -61,8 +64,9 @@ jobs:
           disable-animations: false
           script: bash selftest/run_android.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: check-android, path: out }
+        name: Vysledky do vetve check-android
+        shell: bash
+        run: bash selftest/publish.sh android "${{ github.token }}"
 
   ios:
     if: inputs.only == '' || contains(inputs.only, 'ios')
@@ -75,8 +79,9 @@ jobs:
       - run: MLAB_SIMULATOR=1 bash ci/ios.sh
       - run: bash selftest/run_ios.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: check-ios, path: out }
+        name: Vysledky do vetve check-ios
+        shell: bash
+        run: bash selftest/publish.sh ios "${{ github.token }}"
 
   macos:
     if: inputs.only == '' || contains(inputs.only, 'macos')
@@ -89,8 +94,9 @@ jobs:
       - run: bash ci/macos.sh
       - run: bash selftest/run_macos.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: check-macos, path: out }
+        name: Vysledky do vetve check-macos
+        shell: bash
+        run: bash selftest/publish.sh macos "${{ github.token }}"
 
   windows:
     if: inputs.only == '' || contains(inputs.only, 'windows')
@@ -104,5 +110,6 @@ jobs:
       - run: bash ci/windows.sh
       - run: bash selftest/run_windows.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: check-windows, path: out }
+        name: Vysledky do vetve check-windows
+        shell: bash
+        run: bash selftest/publish.sh windows "${{ github.token }}"

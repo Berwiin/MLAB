@@ -29,6 +29,9 @@ class _R {
 
 const _mono = TextStyle(fontFeatures: [ui.FontFeature.tabularFigures()]);
 
+/// Priblizna vyska cele casove osy, podle ni se pocita misto pro panel.
+const double kTimelineHeight = 196;
+
 /// Casova osa videa: strih, orez, duplikace, presun a rychlost klipu.
 class VideoTimeline extends StatefulWidget {
   final EditorModel m;

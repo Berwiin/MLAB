@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import 'media/media.dart';
@@ -21,8 +23,17 @@ class MLABApp extends StatelessWidget {
         title: 'MLAB',
         debugShowCheckedModeBanner: false,
         theme: St.theme(),
+        scrollBehavior: const MLABScroll(),
         home: const HomePage(),
       ),
     );
   }
+}
+
+/// Na pocitaci jdou seznamy a zalozky posouvat i tazenim mysi (Flutter to samo nedovoli).
+class MLABScroll extends MaterialScrollBehavior {
+  const MLABScroll();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
 }

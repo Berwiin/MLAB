@@ -190,7 +190,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('Podržením položku smažeš.', style: TextStyle(fontSize: 11, color: Colors.white38)),
+                    child: Text('Podržením (na počítači i pravým tlačítkem) položku smažeš.',
+                        style: TextStyle(fontSize: 11, color: Colors.white38)),
                   ),
                 ],
               ],
@@ -280,6 +281,7 @@ class _HistoryTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
+      onSecondaryTap: onLongPress,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Stack(fit: StackFit.expand, children: [

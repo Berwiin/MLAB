@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -30,6 +31,7 @@ class _EditorPageState extends State<EditorPage> {
   EditorModel get m => widget.m;
   final _picker = ImagePicker();
   double _panelH = 400; // vyska panelu, meni se tazenim delici listy
+  double _panelMax = 400; // kolik se ted vejde
 
   Future<void> _fromHistory() async {
     final it = await showHistoryPicker(context, m);
@@ -135,12 +137,31 @@ class _EditorPageState extends State<EditorPage> {
             bottom: LoaderLine(active: m.busy),
           ),
           body: SafeArea(
-            child: Column(children: [
-              Expanded(child: _canvas()),
-              if (m.isVideo) VideoTimeline(m),
-              if (m.hasSource && !_hideUi) _divider(),
-              if (m.hasSource && !_hideUi) _panel(),
-            ]),
+            child: LayoutBuilder(builder: (context, c) {
+              final panel = m.hasSource && !_hideUi;
+              // sirsi nez vyssi (telefon na sirku, pocitac): panel vedle obrazku
+              if (c.maxWidth > c.maxHeight && c.maxWidth >= 640) {
+                final pw = (c.maxWidth * 0.42).clamp(320.0, 460.0).toDouble();
+                return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(
+                    child: Column(children: [
+                      Expanded(child: _canvas()),
+                      if (m.isVideo) VideoTimeline(m),
+                    ]),
+                  ),
+                  if (panel) SizedBox(width: pw, child: _panel(c.maxHeight)),
+                ]);
+              }
+              // na vysku: obrazku zustane aspon petina vysky
+              final free = c.maxHeight - (m.isVideo ? kTimelineHeight : 0) - 22;
+              _panelMax = max(120.0, free - c.maxHeight * 0.2);
+              return Column(children: [
+                Expanded(child: _canvas()),
+                if (m.isVideo) VideoTimeline(m),
+                if (panel) _divider(),
+                if (panel) _panel(min(_panelH, _panelMax)),
+              ]);
+            }),
           ),
         );
       },
@@ -345,7 +366,18 @@ class _EditorPageState extends State<EditorPage> {
         ]),
       );
 
-      return GestureDetector(
+      return Listener(
+        // kolecko mysi priblizuje obrazek k mistu pod kurzorem
+        onPointerSignal: (e) {
+          if (e is! PointerScrollEvent) return;
+          final ns = (_vs * (e.scrollDelta.dy > 0 ? 0.88 : 1.14)).clamp(1.0, 8.0).toDouble();
+          final q = _toContent(e.localPosition);
+          setState(() {
+            _vs = ns;
+            _vo = ns <= 1.01 ? Offset.zero : e.localPosition - q * ns;
+          });
+        },
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPressStart: (_) => m.setShowOriginal(true),
         onLongPressEnd: (_) => m.setShowOriginal(false),
@@ -461,9 +493,11 @@ class _EditorPageState extends State<EditorPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text(
-                          'Podrž prst na obrázku a uvidíš původní snímek. Dvěma prsty obrázek přiblížíš, dvojklepnutím vrátíš.',
-                          style: TextStyle(fontSize: 13)),
+                      Text(
+                          isMobile
+                              ? 'Podrž prst na obrázku a uvidíš původní snímek. Dvěma prsty obrázek přiblížíš, dvojklepnutím vrátíš.'
+                              : 'Podrž tlačítko myši na obrázku a uvidíš původní snímek. Kolečkem obrázek přiblížíš, dvojklikem vrátíš.',
+                          style: const TextStyle(fontSize: 13)),
                       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                         TextButton(
                             onPressed: () => m.dismissHoldHint(forever: true),
@@ -476,6 +510,7 @@ class _EditorPageState extends State<EditorPage> {
               ),
           ]),
         ),
+        ),
       );
     });
   }
@@ -484,8 +519,8 @@ class _EditorPageState extends State<EditorPage> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragUpdate: (d) {
-        final maxH = MediaQuery.of(context).size.height * 0.62;
-        setState(() => _panelH = (_panelH - d.delta.dy).clamp(140.0, maxH).toDouble());
+        final now = min(_panelH, _panelMax);
+        setState(() => _panelH = (now - d.delta.dy).clamp(min(140.0, _panelMax), _panelMax).toDouble());
       },
       child: SizedBox(
         height: 22,
@@ -539,18 +574,20 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Widget _panel() {
+  Widget _panel(double height) {
     final tabs = _tabs();
     final labelUp = TextStyle(
         fontFamily: St.font, fontWeight: St.tabWeight, letterSpacing: St.tabSpacing, fontSize: 13);
     return Container(
-      height: _panelH,
+      height: height,
       decoration: BoxDecoration(
         color: St.panel,
         borderRadius: BorderRadius.vertical(top: Radius.circular(St.radius)),
         border: St.light ? Border(top: BorderSide(color: St.text, width: 1)) : null,
       ),
-      child: DefaultTabController(
+      child: Material(
+        type: MaterialType.transparency,
+        child: DefaultTabController(
         key: ValueKey('tabs_${m.p.tool}'),
         length: tabs.length,
         child: Column(children: [
@@ -592,6 +629,7 @@ class _EditorPageState extends State<EditorPage> {
           ),
           Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
         ]),
+        ),
       ),
     );
   }

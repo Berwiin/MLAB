@@ -11,7 +11,6 @@ import 'package:dithr/engine/fx.dart';
 import 'package:dithr/engine/looks.dart';
 import 'package:dithr/engine/frame.dart';
 import 'package:dithr/engine/pipeline.dart';
-import 'package:dithr/engine/timeline.dart';
 import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_sheet.dart';
@@ -23,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
+import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 
 final _shotKey = GlobalKey();
@@ -38,6 +38,8 @@ void main() {
       flutterErrors.add(d.exceptionAsString().split('\n').first);
       FlutterError.presentError(d);
     };
+    Logger.root.level = Level.FINE;
+    Logger.root.onRecord.listen((r) => debugPrint('${r.loggerName}: ${r.message}'));
     initDesktopVideo();
     runApp(RepaintBoundary(
       key: _shotKey,

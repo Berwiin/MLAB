@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_quick_video_encoder/flutter_quick_video_encoder.dart';
@@ -42,6 +43,21 @@ Frame decodeToFrame(DecodeJob j) {
   }
   final rgba = im.convert(numChannels: 4).getBytes(order: img.ChannelOrder.rgba);
   return Frame(im.width, im.height, Uint8List.fromList(rgba));
+}
+
+/// Formaty, ktere neumi balicek image (hlavne HEIC z iPhonu), nacte system
+/// a prevedou se na PNG. Ostatni soubory se vrati beze zmeny.
+Future<Uint8List> ensureReadable(Uint8List bytes) async {
+  if (img.findDecoderForData(bytes) != null) return bytes;
+  try {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final im = (await codec.getNextFrame()).image;
+    final d = await im.toByteData(format: ui.ImageByteFormat.png);
+    im.dispose();
+    codec.dispose();
+    if (d != null) return d.buffer.asUint8List();
+  } catch (_) {}
+  throw Exception('Tenhle formát fotky neumím otevřít. Zkus JPG nebo PNG.');
 }
 
 Uint8List encodePngFrame(Frame f) {
@@ -138,9 +154,16 @@ class _VideoGrabber {
     final done = Completer<Frame?>();
     _queue = _queue.then((_) async {
       try {
-        done.complete(await _grab(path, ms, maxW));
+        // zaseknuty snimek nesmi zastavit celou frontu
+        done.complete(await _grab(path, ms, maxW).timeout(const Duration(seconds: 8)));
       } catch (_) {
         done.complete(null);
+        final c = _c;
+        _c = null;
+        _path = null;
+        try {
+          await c?.dispose().timeout(const Duration(seconds: 2));
+        } catch (_) {}
       }
     });
     return done.future;

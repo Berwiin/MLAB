@@ -162,8 +162,9 @@ class EditorModel extends ChangeNotifier {
     video = null;
     _clearThumbs();
     await _guard(() async {
-      stillBytes = bytes;
       captureDate = _exifDate(bytes);
+      bytes = await ensureReadable(bytes);
+      stillBytes = bytes;
       _src = await compute(decodeToFrame, DecodeJob(bytes, 1400));
       originalPng = await compute(encodePngFrame, _src!);
       _clearPreview();
@@ -1175,6 +1176,7 @@ class EditorModel extends ChangeNotifier {
     final lid = newLayerId();
     final name = 'layer_$lid.jpg';
     try {
+      bytes = await ensureReadable(bytes);
       await File('${(await _historyDir(id)).path}/$name').writeAsBytes(bytes);
       final fr = await compute(decodeToFrame, DecodeJob(bytes, 1024));
       _bitmaps[lid] = SceneBitmap(fr.rgba, fr.w, fr.h);
@@ -1375,10 +1377,52 @@ class EditorModel extends ChangeNotifier {
 
   // ----- soubory s nastavenim -----
 
-  Future<File> _file(String name) async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/$name');
+  static Future<Directory>? _dataDirFuture;
+
+  /// Slozka s daty aplikace. Na telefonu a Macu je slozka Dokumenty jen pro MLAB,
+  /// na Windows a Linuxu by to byly osobni Dokumenty, proto tam slozka v AppData.
+  static Future<Directory> dataDir() => _dataDirFuture ??= _findDataDir();
+
+  static Future<Directory> _findDataDir() async {
+    if (!Platform.isWindows && !Platform.isLinux) return getApplicationDocumentsDirectory();
+    final dir = await getApplicationSupportDirectory();
+    if (!await dir.exists()) await dir.create(recursive: true);
+    if (Platform.isWindows) await _moveOldData(await getApplicationDocumentsDirectory(), dir);
+    return dir;
   }
+
+  /// Verze do 9.1.1 ukladaly na Windows primo do Dokumentu: presune jen soubory MLAB.
+  static Future<void> _moveOldData(Directory from, Directory to) async {
+    Future<void> move(FileSystemEntity e, String target) async {
+      try {
+        if (await FileSystemEntity.type(target) != FileSystemEntityType.notFound) return;
+        await e.rename(target);
+      } catch (_) {}
+    }
+
+    try {
+      for (final n in ['dithr_last.json', 'dithr_prefs.json', 'dithr_favorites.json', 'dithr_presets.json',
+          for (var t = 0; t < 4; t++) 'last_edit_$t.json']) {
+        final f = File('${from.path}/$n');
+        if (await f.exists()) await move(f, '${to.path}/$n');
+      }
+      final old = Directory('${from.path}/history');
+      if (!await old.exists()) return;
+      await Directory('${to.path}/history').create(recursive: true);
+      final dirs = [await for (final e in old.list()) if (e is Directory && isHistoryId(_baseName(e))) e];
+      for (final d in dirs) {
+        await move(d, '${to.path}/history/${_baseName(d)}');
+      }
+      if (await old.list().isEmpty) await old.delete();
+    } catch (_) {}
+  }
+
+  static String _baseName(FileSystemEntity e) => e.uri.pathSegments.where((x) => x.isNotEmpty).last;
+
+  /// Slozky historie maji jako jmeno cas vzniku v milisekundach.
+  static bool isHistoryId(String s) => RegExp(r'^\d{13}$').hasMatch(s);
+
+  Future<File> _file(String name) async => File('${(await dataDir()).path}/$name');
 
   void _scheduleSave() {
     _saveTimer?.cancel();
@@ -1403,7 +1447,7 @@ class EditorModel extends ChangeNotifier {
   // ----- historie upravenych fotek -----
 
   Future<Directory> _historyRoot() async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await dataDir();
     final d = Directory('${dir.path}/history');
     if (!await d.exists()) await d.create(recursive: true);
     return d;
@@ -1433,9 +1477,13 @@ class EditorModel extends ChangeNotifier {
       final ext = videoPath.contains('.') ? videoPath.split('.').last.toLowerCase() : 'mp4';
       await File(videoPath).copy('${d.path}/source.$ext');
     }
-    // nech jen poslednich 24 polozek
+    // nech jen poslednich 80 polozek, cizich slozek se nedotykej
     final root = await _historyRoot();
-    final dirs = await root.list().where((e) => e is Directory).cast<Directory>().toList();
+    final dirs = await root
+        .list()
+        .where((e) => e is Directory && isHistoryId(_baseName(e)))
+        .cast<Directory>()
+        .toList();
     dirs.sort((a, b) => b.path.compareTo(a.path));
     for (final old in dirs.skip(80)) {
       try {
@@ -1575,6 +1623,8 @@ class EditorModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _token++;
+    _thumbToken++;
     _scrubTimer?.cancel();
     _saveTimer?.cancel();
     _thumbTimer?.cancel();
