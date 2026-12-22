@@ -129,11 +129,13 @@ jobs:
           name: MLAB ${{ steps.ver.outputs.tag }}
           files: dist/*
           body: |
-            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci.
+            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. Česky i anglicky / in Czech and English.
 
-            | Soubor | Systém |
+            | Soubor / File | Systém / System |
             | --- | --- |
-            | MLAB.ipa | iPhone a iPad (SideStore, FlareStore) |
-            | MLAB.apk | Android 7 a novější |
-            | MLAB-macOS.dmg | macOS 13 a novější |
-            | MLAB-Windows.zip | Windows 10 a 11 |
+            | MLAB.ipa | iPhone, iPad, iOS 15+ (SideStore, FlareStore) |
+            | MLAB.apk | Android 7+ |
+            | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
+            | MLAB-Windows.zip | Windows 10, 11 |
+
+            Z Androidu verzi 9.1.1 a starší nejdřív odinstaluj, od 9.2.0 jdou nové verze instalovat přes starou.

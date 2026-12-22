@@ -110,20 +110,21 @@ class _VideoTimelineState extends State<VideoTimeline> {
   // ----- horni radek: casovy kod a ovladani prehravani -----
 
   Widget _transport() {
-    Widget b(IconData i, String tip, VoidCallback f, {double size = 20}) => IconButton(
-          tooltip: tr(tip),
-          onPressed: f,
-          visualDensity: VisualDensity.compact,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          icon: Icon(i, size: size, color: _R.text),
+    Widget b(IconData i, String tip, VoidCallback f, {double size = 20}) => SizedBox(
+          width: 32,
+          height: 32,
+          child: IconButton(
+            tooltip: tr(tip),
+            onPressed: f,
+            padding: EdgeInsets.zero,
+            icon: Icon(i, size: size, color: _R.text),
+          ),
         );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(children: [
         // aktualni cas velky, delka strihu pod nim
-        SizedBox(
-          width: 90,
+        Expanded(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -132,10 +133,10 @@ class _VideoTimelineState extends State<VideoTimeline> {
                   style: _mono.copyWith(color: _R.sel, fontSize: 15, fontWeight: FontWeight.w600)),
             ),
             Text(timecode(m.seqLengthMs, fps: EditorModel.timelineFps),
+                maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
                 style: _mono.copyWith(color: _R.dim, fontSize: 10)),
           ]),
         ),
-        const Spacer(),
         b(Icons.skip_previous_rounded, 'Předchozí střih', () => m.jumpEdit(false)),
         b(Icons.chevron_left_rounded, 'Snímek zpět', () => m.stepFrame(-1)),
         Container(
@@ -152,10 +153,8 @@ class _VideoTimelineState extends State<VideoTimeline> {
         ),
         b(Icons.chevron_right_rounded, 'Snímek vpřed', () => m.stepFrame(1)),
         b(Icons.skip_next_rounded, 'Další střih', () => m.jumpEdit(true)),
-        const Spacer(),
         // stejna sirka jako cas vlevo, aby tlacitka byla uprostred
-        SizedBox(
-          width: 90,
+        Expanded(
           child: Align(
             alignment: Alignment.centerRight,
             child: Text(clipCount(m.clips.length),
