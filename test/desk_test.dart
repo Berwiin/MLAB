@@ -37,6 +37,12 @@ class _Paths extends PathProviderPlatform {
 const sizes = {'nejmensi': Size(980, 640), 'bezne': Size(1360, 812), 'cela obrazovka': Size(1920, 1050)};
 final _shot = GlobalKey();
 
+/// Prubeh, aby bylo pri zaseknuti videt kde.
+void log(String s) {
+  final f = File('out/desk.log')..parent.createSync(recursive: true);
+  f.writeAsStringSync('$s\n', mode: FileMode.append);
+}
+
 Future<void> _fonts() async {
   final root = Platform.environment['FLUTTER_ROOT'];
   if (root == null) return;
@@ -95,7 +101,9 @@ void main() {
     await t.runAsync(() async {
       m = EditorModel();
       m.activeTool = tool;
+      log('model $tool');
       await m.loadImage(photo());
+      log('nacteno ${m.error}');
       for (var i = 0; i < 100 && m.previewImage == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
@@ -108,6 +116,7 @@ void main() {
         VClip(id: 'c', inMs: 7000, outMs: 9000),
       ];
     }
+    log('nahled ${m.previewImage != null}');
     St.apply(tool);
     return m;
   }
@@ -115,6 +124,7 @@ void main() {
   Future<void> close(WidgetTester t, EditorModel m) async {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
+    log('zaviram');
     await t.runAsync(() async {
       m.dispose();
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -159,6 +169,7 @@ void main() {
           await settle(t);
           expect(t.takeException(), isNull, reason: 'start');
           for (var i = 0; i < rails(); i++) {
+            log('nastroj $i');
             await t.ensureVisible(find.byKey(ValueKey('rail_$i')));
             await t.tap(find.byKey(ValueKey('rail_$i')));
             await settle(t);
@@ -175,11 +186,13 @@ void main() {
           expect(find.byType(EditorPage), findsOneWidget);
           if (langEn) expect(czechTexts(t), isEmpty, reason: 'efekt');
           if (e.key == 'bezne') await shot(t, 'efekt_${tool}_${video ? 'video' : 'foto'}');
+          log('smazat efekt');
           // smazani efektu panel zavre
           m.change((x) => x.fx.clear(), instant: true);
           await settle(t);
           await settle(t);
           expect(Inspector.nav!.canPop(), isFalse);
+          log('export');
           // export jako dialog
           await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await t.sendKeyEvent(LogicalKeyboardKey.keyE);
@@ -190,7 +203,7 @@ void main() {
           if (langEn) expect(czechTexts(t), isEmpty, reason: 'export');
           if (e.key == 'bezne' && tool == 0) await shot(t, 'export_${video ? 'video' : 'foto'}');
           await close(t, m);
-        });
+        }, timeout: const Timeout(Duration(seconds: 60)));
       }
     }
   }

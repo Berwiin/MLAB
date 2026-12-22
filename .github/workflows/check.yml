@@ -27,7 +27,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test selftest plugins 2>&1 | grep -v "deprecated\|unnecessary" | tail -40
       - timeout-minutes: 14
         run: |
-          timeout 700 flutter test --timeout 60s --reporter expanded > t.log 2>&1 && R=0 || R=1
+          timeout 420 flutter test --timeout 60s --reporter expanded > t.log 2>&1 && R=0 || R=1
           mkdir -p out && cp t.log out/
           grep -E "^  Actual|\[E\]|^zalozka|^prvni|^export|Which|overflowed|tests? (passed|failed)|dart:[0-9]+:[0-9]+: Error|^test/" t.log | cut -c1-900 | tail -150
           exit $R
