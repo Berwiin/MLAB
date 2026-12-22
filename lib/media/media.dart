@@ -49,7 +49,7 @@ Frame decodeToFrame(DecodeJob j) {
 Future<Uint8List> ensureReadable(Uint8List bytes) async {
   if (img.findDecoderForData(bytes) != null) return bytes;
   try {
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(bytes).timeout(const Duration(seconds: 10));
     final im = (await codec.getNextFrame()).image;
     final d = await im.toByteData(format: ui.ImageByteFormat.png);
     im.dispose();

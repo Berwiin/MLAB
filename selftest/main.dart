@@ -181,6 +181,7 @@ Future<void> _run() async {
     await step('otevrit $f', () async {
       m.activeTool = 0;
       await m.loadImage(await asset(f));
+      if (Platform.isWindows && f == 'photo.heic' && m.error != null) return 'bez rozsireni HEIF: ${m.error}';
       await settle(m);
       if (f == 'photo.jpg') {
         check(m.previewH > m.previewW, 'EXIF otoceni se nepouzilo');
@@ -262,13 +263,16 @@ Future<void> _run() async {
   });
 
   // video
-  final videos = [('h264.mp4', 640, 360, 150), ('portrait.mp4', 360, 640, 120), ('hevc10.mov', 640, 360, 90)];
+  final videos = [('h264.mp4', 640, 360, 150), ('portrait.mp4', 360, 640, 120), ('hevc8.mp4', 640, 360, 90), ('hevc10.mov', 640, 360, 90)];
   for (final (file, w, h, n) in videos) {
     await step('video $file otevreni', () async {
       m.activeTool = 0;
       await m.loadVideo(await assetFile(file));
       if (Platform.isWindows && file.startsWith('hevc') && (m.error ?? '').contains('HEVC')) {
         return 'bez kodeku HEVC srozumitelna hlaska: ${m.error}';
+      }
+      if (Platform.isAndroid && file == 'hevc10.mov' && m.error != null) {
+        return 'emulator neumi 10bitove HEVC, hlaska: ${m.error}';
       }
       check(m.error == null, 'chyba: ${m.error}');
       check(m.video != null, 'video se neotevrelo');
@@ -279,7 +283,7 @@ Future<void> _run() async {
       return '${v.w}x${v.h}, ${v.durationMs} ms';
     });
     await step('video $file snimky', () async {
-      if (Platform.isWindows && m.video == null) return 'preskoceno, chybi kodek';
+      if (!Platform.isMacOS && !Platform.isIOS && file.startsWith('hevc') && m.video == null) return 'preskoceno, chybi kodek';
       final v = m.video!;
       final diffs = <String>[];
       var worst = 0;
