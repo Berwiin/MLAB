@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/fx.dart';
 import '../engine/mask.dart';
@@ -72,7 +73,7 @@ class FxTab extends StatelessWidget {
                       child: InputChip(
                         avatar: Icon(items[i].on ? Icons.visibility : Icons.visibility_off, size: 16),
                         label: Text(
-                            '${i + 1}. ${fxById(items[i].id).name}${items[i].mask.active ? ' (část)' : ''}'),
+                            '${i + 1}. ${tr(fxById(items[i].id).name)}${items[i].mask.active ? tr(' (část)') : ''}'),
                         onPressed: () => showFxSheet(context, m, i),
                         onDeleted: () => m.change((x) => x.fx.removeAt(i), instant: true),
                       ),
@@ -111,7 +112,7 @@ class FxTab extends StatelessWidget {
     final on = inst.isNotEmpty && m.p.fx[inst.first].on;
     String? note;
     if (inst.length == 1) note = on ? 'Zapnuto' : 'Vypnuto';
-    if (inst.length > 1) note = '${inst.length} vrstvy';
+    if (inst.length > 1) note = tr('{0} vrstvy', [inst.length]);
     return ThumbRow(
       favorite: m.isFav('fx:${def.id}'),
       onFavorite: () => m.toggleFav('fx:${def.id}'),
@@ -136,7 +137,7 @@ class FxTab extends StatelessWidget {
           },
         ),
         IconButton(
-          tooltip: 'Přidat další vrstvu',
+          tooltip: tr('Přidat další vrstvu'),
           icon: const Icon(Icons.add_circle_outline),
           onPressed: () => showFxSheet(context, m, _add(def.id)),
         ),
@@ -173,7 +174,7 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
               children: [
                 Row(children: [
                   Expanded(
-                    child: Text('${index + 1}. ${def.name}',
+                    child: Text('${index + 1}. ${tr(def.name)}',
                         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   ),
                   Switch(
@@ -181,18 +182,18 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                     onChanged: (v) => m.change((x) => x.fx[index].on = v, instant: true),
                   ),
                   IconButton(
-                    tooltip: 'Co to dělá',
+                    tooltip: tr('Co to dělá'),
                     icon: Icon(Icons.info_outline, color: St.t54),
                     onPressed: () => showAbout(ctx, def.name, fxAbout(def.id)),
                   ),
                   IconButton(
-                    tooltip: it.locked ? 'Odemknout' : 'Zamknout pro náhodný mix',
+                    tooltip: tr(it.locked ? 'Odemknout' : 'Zamknout pro náhodný mix'),
                     icon: Icon(it.locked ? Icons.lock : Icons.lock_open,
                         color: it.locked ? St.accent : St.t54),
                     onPressed: () => m.change((x) => x.fx[index].locked = !x.fx[index].locked),
                   ),
                   IconButton(
-                    tooltip: 'Výš ve stacku',
+                    tooltip: tr('Výš ve stacku'),
                     icon: const Icon(Icons.arrow_upward),
                     onPressed: index == 0
                         ? null
@@ -205,7 +206,7 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                           },
                   ),
                   IconButton(
-                    tooltip: 'Smazat',
+                    tooltip: tr('Smazat'),
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () {
                       m.change((x) => x.fx.removeAt(index), instant: true);
@@ -231,7 +232,7 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                 if (it.mask.active)
                   Row(children: [
                     Expanded(
-                      child: Text('Maska: ${it.mask.summary}',
+                      child: Text(tr('Maska: {0}', [it.mask.summary]),
                           style: TextStyle(fontSize: 12, color: St.t54)),
                     ),
                     TextButton(
@@ -420,7 +421,7 @@ class PresetTab extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Uložit preset'),
         content: TextField(
-            controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'Název')),
+            controller: ctl, autofocus: true, decoration: InputDecoration(hintText: tr('Název'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Zrušit')),
           FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text.trim()), child: const Text('Uložit')),
@@ -546,7 +547,7 @@ class _ParamRow extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: mod == null ? 'Zapnout modulátor' : 'Vypnout modulátor',
+          tooltip: tr(mod == null ? 'Zapnout modulátor' : 'Vypnout modulátor'),
           icon: Icon(Icons.waves, color: mod == null ? St.t38 : St.accent),
           onPressed: () => m.change((x) {
             final f = x.fx[index];

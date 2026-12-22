@@ -1,8 +1,9 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 
+import 'lang.dart';
 import 'editor_page.dart';
 import 'model.dart';
 import 'pixel_ui.dart';
@@ -131,13 +132,26 @@ class _HomePageState extends State<HomePage> {
         child: ListenableBuilder(
           listenable: m,
           builder: (context, _) {
+            LangScope.watch(context);
             final items = [for (final h in m.history) if (_filter < 0 || h.tool == _filter) h];
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                const Text('MLAB',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 6)),
+                Row(children: [
+                  const Expanded(
+                    child: Text('MLAB',
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 6)),
+                  ),
+                  // jazyk aplikace
+                  SizedBox(
+                    height: 30,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      _FilterChip('CZ', !langEn, Colors.white, () => Lang.set(false)),
+                      _FilterChip('EN', langEn, Colors.white, () => Lang.set(true)),
+                    ]),
+                  ),
+                ]),
                 const Text('Čtyři laboratoře pro tvoje fotky a videa',
                     style: TextStyle(color: Colors.white54, fontSize: 13)),
                 const SizedBox(height: 18),

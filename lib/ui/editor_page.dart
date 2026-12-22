@@ -1,9 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 
+import 'lang.dart';
 import '../engine/pipeline.dart';
 import 'batch_sheet.dart';
 import 'export_sheet.dart';
@@ -119,18 +120,18 @@ class _EditorPageState extends State<EditorPage> {
             centerTitle: false,
             leadingWidth: 48,
             leading: PixelButton(PixelIcons.back,
-                tooltip: 'Zpět na MLAB', onPressed: () => Navigator.of(context).maybePop()),
+                tooltip: tr('Zpět na MLAB'), onPressed: () => Navigator.of(context).maybePop()),
             title: Text(St.name, style: St.titleStyle()),
             actions: [
-              PixelButton(PixelIcons.undo, tooltip: 'Zpět', onPressed: m.canUndo ? m.undo : null),
-              PixelButton(PixelIcons.redo, tooltip: 'Znovu', onPressed: m.canRedo ? m.redo : null),
+              PixelButton(PixelIcons.undo, tooltip: tr('Zpět'), onPressed: m.canUndo ? m.undo : null),
+              PixelButton(PixelIcons.redo, tooltip: tr('Znovu'), onPressed: m.canRedo ? m.redo : null),
               IconButton(
-                tooltip: 'Seznam úprav',
+                tooltip: tr('Seznam úprav'),
                 onPressed: m.hasSource ? () => showEditStack(context, m) : null,
                 icon: Icon(Icons.format_list_bulleted, color: m.hasSource ? St.text : St.t24, size: 22),
               ),
-              PixelButton(PixelIcons.add, tooltip: 'Otevřít', onPressed: _openMenu),
-              PixelButton(PixelIcons.share, tooltip: 'Export', onPressed: m.hasSource ? _openExport : null),
+              PixelButton(PixelIcons.add, tooltip: tr('Otevřít'), onPressed: _openMenu),
+              PixelButton(PixelIcons.share, tooltip: tr('Export'), onPressed: m.hasSource ? _openExport : null),
               const SizedBox(width: 4),
             ],
             // cela oddelovaci cara je zaroven nacitani
@@ -623,7 +624,7 @@ class _EditorPageState extends State<EditorPage> {
                             child: Text(t.$1),
                           ),
                         )
-                      : Tab(text: t.$1),
+                      : Tab(text: tr(t.$1)),
               ],
             ),
           ),
@@ -744,7 +745,7 @@ Future<void> showEditStack(BuildContext context, EditorModel m) {
                             dense: true,
                             title: Text(it.$1, style: TextStyle(color: St.text, fontFamily: St.font)),
                             trailing: IconButton(
-                              tooltip: 'Odebrat',
+                              tooltip: tr('Odebrat'),
                               icon: Icon(Icons.close, color: St.t54),
                               onPressed: it.$2,
                             ),

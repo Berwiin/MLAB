@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import '../engine/grade.dart';
 import 'about.dart';
 import 'model.dart';
@@ -45,7 +46,7 @@ class _Head extends StatelessWidget {
       Expanded(child: SectionLabel(title)),
       IconButton(
         visualDensity: VisualDensity.compact,
-        tooltip: 'Co to dělá',
+        tooltip: tr('Co to dělá'),
         icon: Icon(Icons.info_outline, size: 18, color: St.t38),
         onPressed: () => showAbout(context, title, kAdjustAbout[title] ?? ''),
       ),

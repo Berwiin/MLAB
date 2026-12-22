@@ -6,10 +6,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_quick_video_encoder/flutter_quick_video_encoder.dart';
-import 'package:fvp/fvp.dart' as fvp;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
-import 'package:video_player/video_player.dart';
+import 'package:video_frames/video_frames.dart';
 
 import '../engine/algos.dart';
 import '../engine/edits.dart';
@@ -116,109 +115,42 @@ class VideoInfo {
 
 bool get isDesktop => Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
-bool _fvpReady = false;
-
-/// Video prehrava a snimky z nej bere fvp (libmdk) na vsech systemech.
-/// Volat pred prvnim videem.
-void initDesktopVideo() {
-  if (_fvpReady) return;
-  _fvpReady = true;
-  fvp.registerWith();
+/// Docasna slozka. Na Macu ji system sam nevytvori, proto se vzdy zalozi.
+Future<Directory> tempDir() async {
+  final d = await getTemporaryDirectory();
+  if (!await d.exists()) await d.create(recursive: true);
+  return d;
 }
 
 Future<VideoInfo> probeVideo(String path) async {
-  initDesktopVideo();
-  final c = VideoPlayerController.file(File(path));
-  try {
-    await c.initialize();
-    return VideoInfo(path, c.value.duration.inMilliseconds,
-        c.value.size.width.round(), c.value.size.height.round());
-  } finally {
-    await c.dispose();
-  }
+  final m = await VideoFrames.open(path).timeout(const Duration(seconds: 20));
+  if (m.w <= 0 || m.h <= 0) throw Exception('Video se nepodařilo otevřít');
+  return VideoInfo(path, m.ms, m.w, m.h);
 }
 
-Future<Frame?> grabVideoFrame(String path, int ms, int maxW) => _VideoGrabber.grab(path, ms, maxW);
+Future<void> _frameQueue = Future.value();
 
-/// Snimky z videa: jeden prehravac drzeny pro posledni video,
-/// pozadavky jdou postupne za sebou (seek a snapshot vykresleneho snimku).
-class _VideoGrabber {
-  static VideoPlayerController? _c;
-  static String? _path;
-  static Future<void> _queue = Future.value();
-
-  // fvp vraci RGBA. Kdyby nekde prohodil cervenou a modrou, staci prepnout.
-  static const bool _bgra = false;
-
-  static Future<Frame?> grab(String path, int ms, int maxW) {
-    final done = Completer<Frame?>();
-    _queue = _queue.then((_) async {
-      try {
-        // zaseknuty snimek nesmi zastavit celou frontu
-        done.complete(await _grab(path, ms, maxW).timeout(const Duration(seconds: 8)));
-      } catch (_) {
-        done.complete(null);
-        final c = _c;
-        _c = null;
-        _path = null;
-        try {
-          await c?.dispose().timeout(const Duration(seconds: 2));
-        } catch (_) {}
-      }
-    });
-    return done.future;
-  }
-
-  static Future<Frame?> _grab(String path, int ms, int maxW) async {
-    initDesktopVideo();
-    var c = _c;
-    if (c == null || _path != path) {
-      await c?.dispose();
-      c = VideoPlayerController.file(File(path));
-      _c = c;
-      _path = path;
-      await c.initialize();
-      await c.setVolume(0);
+/// Snimek z videa v case [ms], siroky nejvys [maxW]. Pozadavky jdou postupne za sebou.
+/// Kdyz se nepovede, vrati null.
+Future<Frame?> grabVideoFrame(String path, int ms, int maxW) {
+  final done = Completer<Frame?>();
+  _frameQueue = _frameQueue.then((_) async {
+    try {
+      // zaseknuty snimek nesmi zastavit celou frontu
+      final f = await VideoFrames.frame(path, ms, maxW).timeout(const Duration(seconds: 15));
+      done.complete(Frame(f.w, f.h, f.rgba));
+    } catch (_) {
+      done.complete(null);
     }
-    final size = c.value.size;
-    if (size.width <= 0 || size.height <= 0) return null;
-    final dur = c.value.duration.inMilliseconds;
-    final t = dur > 0 ? ms.clamp(0, max(0, dur - 1)).toInt() : ms;
-    await c.seekTo(Duration(milliseconds: t));
-    // vykresleni snimku po skoku trva chvilku
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-    final scale = min(1.0, maxW / size.width);
-    final w = max(2, (size.width * scale).round());
-    final h = max(2, (size.height * scale).round());
-    var data = await c.snapshot(width: w, height: h);
-    if (data == null || data.length < w * h * 4) {
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      data = await c.snapshot(width: w, height: h);
-    }
-    if (data == null || data.length < w * h * 4) return null;
-    final rgba = Uint8List.fromList(data.sublist(0, w * h * 4));
-    for (var i = 0; i < rgba.length; i += 4) {
-      if (_bgra) {
-        final b = rgba[i];
-        rgba[i] = rgba[i + 2];
-        rgba[i + 2] = b;
-      }
-      rgba[i + 3] = 255;
-    }
-    return Frame(w, h, rgba);
-  }
-
-  static Future<void> release() async {
-    final c = _c;
-    _c = null;
-    _path = null;
-    await c?.dispose();
-  }
+  });
+  return done.future;
 }
 
-/// Uvolni prehravac pro snimky (po zavreni videa).
+/// Zavre video, ze ktereho se braly snimky.
 Future<void> releaseVideoGrabber() async {
-  await _VideoGrabber.release();
+  try {
+    await VideoFrames.close();
+  } catch (_) {}
 }
 
 // ---------- Export ----------
@@ -258,7 +190,7 @@ Future<File> exportGif({
   }
   if (cancelled()) throw ExportCancelled();
   final bytes = await compute(encodeGif, GifJob(list, fps));
-  final dir = await getTemporaryDirectory();
+  final dir = await tempDir();
   final file = File('${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.gif');
   await file.writeAsBytes(bytes);
   onProgress(1);
@@ -275,7 +207,7 @@ Future<File> exportMp4({
   required bool Function() cancelled,
   SceneExtras? extras,
 }) async {
-  final dir = await getTemporaryDirectory();
+  final dir = await tempDir();
   final path = '${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.mp4';
   var started = false;
   // Kodek ocekava i zvukovou stopu, proto posilame ticho.
@@ -285,37 +217,52 @@ Future<File> exportMp4({
       if (cancelled()) throw ExportCancelled();
       final f = await _render(source, params, i, frames, fps, outW, extras);
       if (!started) {
-        await FlutterQuickVideoEncoder.setup(
-          width: f.w,
-          height: f.h,
-          fps: fps,
-          videoBitrate: clampInt((f.w * f.h * fps * 0.2).round(), 1000000, 30000000),
-          profileLevel: ProfileLevel.highAutoLevel,
-          audioChannels: 1,
-          audioBitrate: 64000,
-          sampleRate: 44100,
-          filepath: path,
-        );
         started = true;
+        await _mp4Start(path, f, fps);
       }
-      await FlutterQuickVideoEncoder.appendVideoFrame(f.rgba);
-      await FlutterQuickVideoEncoder.appendAudioFrame(silence);
+      await _mp4Frame(f, silence);
       onProgress((i + 1) / frames);
     }
   } catch (e) {
     if (started) {
       try {
-        await FlutterQuickVideoEncoder.finish();
+        await _mp4Finish();
       } catch (_) {}
     }
     rethrow;
   }
-  await FlutterQuickVideoEncoder.finish();
+  await _mp4Finish();
   return File(path);
 }
 
+Future<void> _mp4Start(String path, Frame f, int fps) {
+  final bitrate = clampInt((f.w * f.h * fps * 0.2).round(), 1000000, 30000000);
+  if (Platform.isWindows) {
+    return WindowsMp4.start(path: path, width: f.w, height: f.h, fps: fps, bitrate: bitrate);
+  }
+  return FlutterQuickVideoEncoder.setup(
+    width: f.w,
+    height: f.h,
+    fps: fps,
+    videoBitrate: bitrate,
+    profileLevel: ProfileLevel.highAutoLevel,
+    audioChannels: 1,
+    audioBitrate: 64000,
+    sampleRate: 44100,
+    filepath: path,
+  );
+}
+
+Future<void> _mp4Frame(Frame f, Uint8List silence) async {
+  if (Platform.isWindows) return WindowsMp4.addFrame(f.rgba);
+  await FlutterQuickVideoEncoder.appendVideoFrame(f.rgba);
+  await FlutterQuickVideoEncoder.appendAudioFrame(silence);
+}
+
+Future<void> _mp4Finish() => Platform.isWindows ? WindowsMp4.finish() : FlutterQuickVideoEncoder.finish();
+
 Future<File> exportPng(Uint8List bytes) async {
-  final dir = await getTemporaryDirectory();
+  final dir = await tempDir();
   final file = File('${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.png');
   await file.writeAsBytes(bytes);
   return file;
@@ -337,7 +284,7 @@ String renderSvg(SvgJob j) {
 }
 
 Future<File> exportSvg(String svg) async {
-  final dir = await getTemporaryDirectory();
+  final dir = await tempDir();
   final file = File('${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.svg');
   await file.writeAsString(svg);
   return file;
@@ -524,7 +471,7 @@ class JpgJob {
 Uint8List renderJpg(JpgJob j) => encodeJpgFrame(renderFrame(j.job), j.quality);
 
 Future<File> exportJpg(Uint8List bytes) async {
-  final dir = await getTemporaryDirectory();
+  final dir = await tempDir();
   final f = File('${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.jpg');
   await f.writeAsBytes(bytes);
   return f;

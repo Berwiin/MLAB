@@ -2,13 +2,14 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import 'media/media.dart';
 import 'ui/home_page.dart';
+import 'ui/lang.dart';
 import 'ui/style.dart';
 
-void main() {
-  initDesktopVideo(); // prehravac videa fvp
-  runApp(const MLABApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Lang.load();
+  runApp(LangScope(child: const MLABApp()));
 }
 
 /// MLAB: ctyri nastroje (DITHR, GRAIN, INFRA, FILM) v jedne aplikaci.

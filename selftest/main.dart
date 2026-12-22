@@ -15,6 +15,7 @@ import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
+import 'package:dithr/ui/lang.dart' hide Text;
 import 'package:dithr/ui/model.dart';
 import 'package:dithr/ui/style.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +23,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
-import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 
 final _shotKey = GlobalKey();
@@ -38,10 +38,8 @@ void main() {
       flutterErrors.add(d.exceptionAsString().split('\n').first);
       FlutterError.presentError(d);
     };
-    Logger.root.level = Level.FINE;
-    Logger.root.onRecord.listen((r) => debugPrint('${r.loggerName}: ${r.message}'));
-    initDesktopVideo();
-    runApp(RepaintBoundary(
+    await Lang.load();
+    runApp(LangScope(child: RepaintBoundary(
       key: _shotKey,
       child: ValueListenableBuilder<int>(
         valueListenable: themeTick,
@@ -52,7 +50,7 @@ void main() {
           home: const HomePage(),
         ),
       ),
-    ));
+    )));
     await _run();
   }, (e, s) => flutterErrors.add('zone: $e'));
 }
@@ -104,7 +102,7 @@ void check(bool c, String msg) {
 Future<Uint8List> asset(String n) async => (await rootBundle.load('selftest/assets/$n')).buffer.asUint8List();
 
 Future<String> assetFile(String n) async {
-  final f = File('${(await getTemporaryDirectory()).path}/$n');
+  final f = File('${(await tempDir()).path}/$n');
   await f.writeAsBytes(await asset(n), flush: true);
   return f.path;
 }
@@ -170,7 +168,10 @@ Future<void> _run() async {
   final m = EditorModel();
 
   await step('domovska obrazovka', () async {
+    await Lang.set(false);
     await shot('01_home');
+    await Lang.set(true);
+    await shot('02_home_en');
     final s = MediaQuery.of(_nav.currentContext!).size;
     return 'okno ${s.width.round()}x${s.height.round()}, dokumenty ${(await getApplicationDocumentsDirectory()).path}';
   });
@@ -205,17 +206,19 @@ Future<void> _run() async {
     });
     await step('$name vsechny efekty', () async {
       final bad = <String>[];
-      for (final d in kFx) {
+      // emulator Androidu je pomaly, tam staci vzorek
+      final list = [for (var i = 0; i < kFx.length; i++) if (!Platform.isAndroid || i % 5 == t) kFx[i]];
+      for (final d in list) {
         m.change((p) => p.fx = [FxItem(d.id)]);
         await settle(m).catchError((Object e) => bad.add('${d.id}: $e'));
       }
       check(bad.isEmpty, bad.join('; '));
-      return '${kFx.length} efektu';
+      return '${list.length} efektu';
     }, timeout: 240);
     if (t != 0) {
       await step('$name vsechny filtry', () async {
         final n = looksFor(t).length;
-        for (var i = 0; i < n; i++) {
+        for (var i = 0; i < n; i += Platform.isAndroid ? 8 : 1) {
           m.change((p) => p
             ..fx = []
             ..look = i);
@@ -311,6 +314,9 @@ Future<void> _run() async {
     check((m.seqLengthMs - 6000).abs() < 120, 'delka ${m.seqLengthMs}');
     check(m.filmFrames.isNotEmpty, 'nahledy klipu chybi');
     await shot('20_video_strih');
+    await Lang.set(false);
+    await shot('20_video_strih_cz');
+    await Lang.set(true);
     return '${m.clips.length} klipy, ${m.seqLengthMs} ms, ${m.filmFrames.length} nahledu';
   });
   await step('prehravani strihu', () async {

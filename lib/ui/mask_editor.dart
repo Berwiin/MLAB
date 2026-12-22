@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/mask.dart';
 import '../media/media.dart';
@@ -193,7 +194,7 @@ class _MaskEditorPageState extends State<MaskEditorPage> {
           LSlider('Tolerance', mask.tolerance, 0, 1, (v) => setState(() => mask.tolerance = v)),
           LSlider('Měkkost', mask.softness, 0, 1, (v) => setState(() => mask.softness = v)),
         ],
-        Text('Maska: ${mask.summary}', style: TextStyle(fontSize: 12, color: St.t54)),
+        Text(tr('Maska: {0}', [mask.summary]), style: TextStyle(fontSize: 12, color: St.t54)),
       ]),
     );
   }
@@ -237,7 +238,7 @@ Future<void> editMask(BuildContext context, EditorModel m, {int? fxIndex, int? l
     MaterialPageRoute(
       builder: (_) => MaskEditorPage(
         title: layerIndex != null
-            ? 'Kde použít: ${m.p.layers[layerIndex].name}'
+            ? tr('Kde použít: {0}', [m.p.layers[layerIndex].name])
             : (fxIndex == null ? 'Maska ditheru' : 'Maska efektu'),
         image: img,
         initial: initial,

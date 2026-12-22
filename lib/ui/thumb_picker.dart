@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import 'pixel_ui.dart';
 import 'style.dart';
 
@@ -186,7 +187,7 @@ class ThumbRow extends StatelessWidget {
               if (favorite != null)
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: favorite! ? 'Odebrat z oblíbených' : 'Přidat do oblíbených',
+                  tooltip: tr(favorite! ? 'Odebrat z oblíbených' : 'Přidat do oblíbených'),
                   icon: Icon(favorite! ? Icons.star_rounded : Icons.star_outline_rounded,
                       color: favorite! ? const Color(0xFFFFD54F) : St.t38),
                   onPressed: onFavorite,

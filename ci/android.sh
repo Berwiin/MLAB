@@ -38,6 +38,12 @@ if [ -f "$RG" ] && ! grep -q 'MLAB_COMPILE_SDK' "$RG"; then
   printf '%s\n' '// MLAB_COMPILE_SDK' 'subprojects {' '    afterEvaluate { p ->' '        if (p.plugins.hasPlugin("com.android.library")) { p.android.compileSdk = 36 }' '    }' '}' | cat - "$RG" > "$RG.tmp" && mv "$RG.tmp" "$RG"
 fi
 
+# stejny podpis u kazdeho vydani, jinak by Android odmitl aktualizaci
+mkdir -p "$HOME/.android"
+if [ -n "$CI" ] || [ ! -f "$HOME/.android/debug.keystore" ]; then
+  cp ci/android_key/debug.keystore "$HOME/.android/debug.keystore"
+fi
+
 flutter pub get
 dart run flutter_launcher_icons -f ci/icons/android.yaml
 # pri vypadku site jeden dalsi pokus

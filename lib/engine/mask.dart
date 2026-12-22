@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'frame.dart';
+import '../l10n.dart';
 
 /// Rozliseni malovane masky (ctverec, natahuje se na vystup).
 const int kMaskRes = 128;
@@ -30,14 +31,14 @@ class Mask {
   bool get active => paint != null || useColor || invert || subject != 0;
 
   String get summary {
-    if (!active) return 'Celý obraz';
+    if (!active) return tr('Celý obraz');
     final parts = <String>[];
-    if (subject == 1) parts.add('objekt');
-    if (subject == 2) parts.add('pozadí');
-    if (paint != null) parts.add('oblast');
-    if (useColor) parts.add('barva');
-    var s = parts.isEmpty ? 'Celý obraz' : parts.join(' a ');
-    if (invert) s = '$s, obráceně';
+    if (subject == 1) parts.add(tr('objekt'));
+    if (subject == 2) parts.add(tr('pozadí'));
+    if (paint != null) parts.add(tr('oblast'));
+    if (useColor) parts.add(tr('barva'));
+    var s = parts.isEmpty ? tr('Celý obraz') : parts.join(' ${tr('a')} ');
+    if (invert) s = '$s, ${tr('obráceně')}';
     return s[0].toUpperCase() + s.substring(1);
   }
 

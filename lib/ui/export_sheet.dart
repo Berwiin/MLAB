@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/pipeline.dart';
 import '../media/media.dart';
@@ -51,10 +53,10 @@ class _ExportSheetState extends State<ExportSheet> {
       kind = OutKind.jpg;
       width = 2048;
     }
-    // video se strihem: rovnou cely strih jako MP4 (na Windows GIF)
+    // video se strihem: rovnou cely strih jako MP4
     if (widget.m.isVideo) {
-      kind = Platform.isWindows ? OutKind.gif : OutKind.mp4;
-      width = Platform.isWindows ? 480 : 1080;
+      kind = OutKind.mp4;
+      width = 1080;
       whole = true;
     }
   }
@@ -62,7 +64,9 @@ class _ExportSheetState extends State<ExportSheet> {
   static const _fpsChoices = [10, 12, 15, 20, 25, 30];
 
   bool get _isMotion => kind == OutKind.gif || kind == OutKind.mp4;
-  bool get _wholeVideo => m.isVideo && whole && kind == OutKind.mp4;
+  bool get _wholeVideo => m.isVideo && whole && _isMotion;
+
+  static const _gifMax = 200; // nejvic snimku v GIFu
 
   int get _maxWidth => switch (kind) {
         OutKind.png => 4096,
@@ -75,7 +79,7 @@ class _ExportSheetState extends State<ExportSheet> {
   double get _w => width.clamp(240.0, _maxWidth.toDouble()).toDouble();
 
   double get _maxSeconds {
-    var cap = kind == OutKind.gif ? 200 / fps : 600.0;
+    var cap = kind == OutKind.gif ? _gifMax / fps : 600.0;
     final v = m.video;
     if (v != null) {
       final left = (m.seqLengthMs - m.scrubMs) / 1000.0;
@@ -87,7 +91,10 @@ class _ExportSheetState extends State<ExportSheet> {
   }
 
   double get _secs {
-    if (_wholeVideo) return m.seqLengthMs / 1000.0;
+    if (_wholeVideo) {
+      final all = m.seqLengthMs / 1000.0;
+      return kind == OutKind.gif ? min(all, _gifMax / fps) : all;
+    }
     return seconds.clamp(0.5, _maxSeconds).toDouble();
   }
 
@@ -95,7 +102,7 @@ class _ExportSheetState extends State<ExportSheet> {
 
   int get _frames {
     final n = clampInt((_secs * fps.round() + 1e-6).floor(), 2, 100000);
-    return kind == OutKind.gif ? clampInt(n, 2, 200) : n;
+    return kind == OutKind.gif ? clampInt(n, 2, _gifMax) : n;
   }
 
   /// Skutecna sirka: nasobek velikosti dither pixelu.
@@ -110,7 +117,9 @@ class _ExportSheetState extends State<ExportSheet> {
     var e = '';
     if (v > 0.04 && v < 1) {
       final left = (_watch.elapsedMilliseconds * (1 - v) / v / 1000).round();
-      e = left >= 60 ? 'Zbývá asi ${left ~/ 60} min ${left % 60} s' : 'Zbývá asi $left s';
+      e = left >= 60
+          ? tr('Zbývá asi {0} min {1} s', [left ~/ 60, left % 60])
+          : tr('Zbývá asi {0} s', [left]);
     }
     setState(() {
       progress = v;
@@ -213,9 +222,35 @@ class _ExportSheetState extends State<ExportSheet> {
       } else {
         await Gal.putImage(f.path);
       }
-      if (mounted) showToast(context, 'Uloženo do Fotek');
+      if (mounted) showToast(context, _savedText);
     } catch (e) {
-      if (mounted) showToast(context, 'Uložení selhalo: $e');
+      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+    }
+  }
+
+  /// Kam se uklada: Fotky (Apple), galerie (Android), slozka Obrazky (Windows).
+  static String get _galleryLabel =>
+      Platform.isAndroid ? 'Do galerie' : (Platform.isWindows ? 'Do Obrázků' : 'Do Fotek');
+  static String get _savedText =>
+      Platform.isAndroid ? 'Uloženo do galerie' : (Platform.isWindows ? 'Uloženo do Obrázků' : 'Uloženo do Fotek');
+
+  /// Pocitac: vyber slozky a jmena souboru.
+  Future<void> _saveAs() async {
+    final f = result;
+    if (f == null) return;
+    try {
+      final ext = kind.name;
+      final loc = await fs.getSaveLocation(
+        suggestedName: f.uri.pathSegments.last,
+        acceptedTypeGroups: [fs.XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
+      );
+      if (loc == null) return;
+      var path = loc.path;
+      if (!path.toLowerCase().endsWith('.$ext')) path = '$path.$ext';
+      await f.copy(path);
+      if (mounted) showToast(context, 'Uloženo');
+    } catch (e) {
+      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
     }
   }
 
@@ -223,7 +258,16 @@ class _ExportSheetState extends State<ExportSheet> {
     final f = result;
     if (f == null) return;
     final mime = kind == OutKind.svg ? 'image/svg+xml' : null;
-    await Share.shareXFiles([XFile(f.path, mimeType: mime)]);
+    // iPad a Mac potrebuji vedet, odkud se ma nabidka otevrit
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null || !box.hasSize
+        ? null
+        : box.localToGlobal(Offset(box.size.width / 2 - 1, max(0.0, box.size.height - 60))) & const Size(2, 2);
+    try {
+      await Share.shareXFiles([XFile(f.path, mimeType: mime)], sharePositionOrigin: origin);
+    } catch (e) {
+      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+    }
   }
 
   void _setKind(OutKind k) {
@@ -257,8 +301,7 @@ class _ExportSheetState extends State<ExportSheet> {
                 const ButtonSegment(value: OutKind.png, label: Text('PNG')),
                 const ButtonSegment(value: OutKind.jpg, label: Text('JPG')),
                 const ButtonSegment(value: OutKind.gif, label: Text('GIF')),
-                // MP4 enkoder na Windows neni
-                if (!Platform.isWindows) const ButtonSegment(value: OutKind.mp4, label: Text('MP4')),
+                const ButtonSegment(value: OutKind.mp4, label: Text('MP4')),
                 // vektor dava smysl jen u ditheru
                 if (m.p.tool == 0) const ButtonSegment(value: OutKind.svg, label: Text('SVG')),
               ],
@@ -272,7 +315,7 @@ class _ExportSheetState extends State<ExportSheet> {
               LSlider('Kvalita', quality, 60, 100, (v) => setState(() => quality = v), decimals: 0),
             if (kind != OutKind.svg && m.p.tool == 0)
               Text(
-                'Výsledek bude široký $_actualWidth px, protože se drží celých násobků dither pixelu.',
+                tr('Výsledek bude široký {0} px, protože se drží celých násobků dither pixelu.', [_actualWidth]),
                 style: TextStyle(fontSize: 12, color: St.t54),
               ),
             if (kind == OutKind.svg) ...[
@@ -286,7 +329,9 @@ class _ExportSheetState extends State<ExportSheet> {
                 onChanged: (v) => setState(() => transparent = v),
               ),
               Text(
-                'Vektor obsahuje jen dithrovanou mřížku bez efektů. Uložíš ho přes Sdílet do Souborů.',
+                isDesktop
+                    ? 'Vektor obsahuje jen dithrovanou mřížku bez efektů.'
+                    : 'Vektor obsahuje jen dithrovanou mřížku bez efektů. Uložíš ho přes Sdílet do Souborů.',
                 style: TextStyle(fontSize: 12, color: St.t54),
               ),
             ],
@@ -306,23 +351,27 @@ class _ExportSheetState extends State<ExportSheet> {
                   ]),
                 ),
               ]),
-              if (m.isVideo && kind == OutKind.mp4)
+              if (m.isVideo)
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Celý střih', style: TextStyle(fontSize: 13)),
-                  subtitle: Text('${m.clips.length} ${m.clips.length == 1 ? 'klip' : (m.clips.length < 5 ? 'klipy' : 'klipů')}, délka ${(m.seqLengthMs / 1000).toStringAsFixed(1)} s',
+                  subtitle: Text(tr('{0}, délka {1} s', [clipCount(m.clips.length), decimals((m.seqLengthMs / 1000).toStringAsFixed(1))]),
                       style: const TextStyle(fontSize: 12)),
                   value: whole,
                   onChanged: (v) => setState(() => whole = v),
                 ),
+              if (_wholeVideo && kind == OutKind.gif && m.seqLengthMs / 1000.0 > _gifMax / fps)
+                Text(tr('GIF má nejvýš {0} snímků, delší střih se zkrátí.', [_gifMax]),
+                    style: TextStyle(fontSize: 12, color: St.t54)),
               if (!_wholeVideo)
                 LSlider('Délka (s)', secs, 0.5, _maxSeconds, (v) => setState(() => seconds = v),
                     decimals: 1),
               Text(
                 m.isVideo
-                    ? 'Začíná na ${(_startMs / 1000).toStringAsFixed(1)} s ve střihu, $_frames snímků. Zvuk se nekopíruje.'
-                    : 'Z fotky vznikne animace podle záložky Animace, $_frames snímků.',
+                    ? tr('Začíná na {0} s ve střihu, {1} snímků. Zvuk se nekopíruje.',
+                        [decimals((_startMs / 1000).toStringAsFixed(1)), _frames])
+                    : tr('Z fotky vznikne animace podle záložky Animace, {0} snímků.', [_frames]),
                 style: TextStyle(fontSize: 12, color: St.t54),
               ),
               if (m.isVideo && kind == OutKind.mp4)
@@ -342,18 +391,35 @@ class _ExportSheetState extends State<ExportSheet> {
                 OutlinedButton(
                     onPressed: () => setState(() => cancel = true), child: const Text('Zrušit')),
             ] else if (result != null) ...[
+              if (isDesktop) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saveAs,
+                    icon: const Icon(Icons.save_alt),
+                    label: const Text('Uložit jako'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               Row(children: [
                 if (kind != OutKind.svg)
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _saveToPhotos,
-                      icon: const Icon(Icons.download),
-                      label: const Text('Do Fotek'),
-                    ),
+                    child: isDesktop
+                        ? OutlinedButton.icon(
+                            onPressed: _saveToPhotos,
+                            icon: const Icon(Icons.download),
+                            label: Text(_galleryLabel),
+                          )
+                        : FilledButton.icon(
+                            onPressed: _saveToPhotos,
+                            icon: const Icon(Icons.download),
+                            label: Text(_galleryLabel),
+                          ),
                   ),
                 if (kind != OutKind.svg) const SizedBox(width: 8),
                 Expanded(
-                  child: kind == OutKind.svg
+                  child: kind == OutKind.svg && !isDesktop
                       ? FilledButton.icon(
                           onPressed: _share,
                           icon: const Icon(Icons.ios_share),
@@ -369,7 +435,7 @@ class _ExportSheetState extends State<ExportSheet> {
               const SizedBox(height: 8),
               TextButton(onPressed: _run, child: const Text('Vytvořit znovu')),
             ] else
-              FilledButton(onPressed: _run, child: Text('Vytvořit ${kind.name.toUpperCase()}')),
+              FilledButton(onPressed: _run, child: Text(tr('Vytvořit {0}', [kind.name.toUpperCase()]))),
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

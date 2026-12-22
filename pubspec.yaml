@@ -1,7 +1,7 @@
 name: dithr
-description: Dithering fotek, GIFu a videa pro iOS
+description: MLAB, ctyri fotolaboratore pro iOS, Android, macOS a Windows
 publish_to: "none"
-version: 9.1.1+13
+version: 9.2.0+14
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -11,13 +11,14 @@ dependencies:
     sdk: flutter
   image: ^4.3.0
   image_picker: ^1.1.2
+  file_selector: ^1.0.3 # Ulozit jako na pocitaci
   gal: ^2.3.0
   share_plus: ^10.1.0
   path_provider: ^2.1.5
-  video_player: ^2.9.2
-  fvp: '>=0.35.0 <1.0.0' # prehravani a snimky z videa na vsech systemech
   flutter_quick_video_encoder: ^1.7.2
   wakelock_plus: ^1.2.8
+  video_frames: # snimky z videa pres system, na Windows i MP4
+    path: plugins/video_frames
   subject_mask:
     path: plugins/subject_mask
 
@@ -25,6 +26,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  path_provider_platform_interface: ^2.1.2
   flutter_launcher_icons: ^0.14.1
 
 flutter:

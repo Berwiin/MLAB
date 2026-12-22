@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'lang.dart';
 import '../media/media.dart';
 import 'model.dart';
 import 'widgets.dart';
@@ -80,7 +81,7 @@ class _BatchSheetState extends State<BatchSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Dávka: $total fotek',
+            Text(tr('Dávka: {0} fotek', [total]),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text(
@@ -93,13 +94,13 @@ class _BatchSheetState extends State<BatchSheet> {
             if (running) ...[
               LinearProgressIndicator(value: total == 0 ? null : done / total),
               const SizedBox(height: 6),
-              Text('$done z $total', style: TextStyle(fontSize: 12, color: St.t54)),
+              Text(tr('{0} z {1}', [done, total]), style: TextStyle(fontSize: 12, color: St.t54)),
               const SizedBox(height: 6),
               OutlinedButton(
                   onPressed: () => setState(() => cancel = true), child: const Text('Zastavit')),
             ] else if (finished) ...[
               Text(
-                'Hotovo: uloženo ${done - failed}, chyb $failed.',
+                tr('Hotovo: uloženo {0}, chyb {1}.', [done - failed, failed]),
                 style: const TextStyle(fontSize: 14),
               ),
               if (lastError != null)

@@ -20,6 +20,11 @@ pubspec.lock
 *.ipa
 *.apk
 MLAB-*.zip
+MLAB-*.dmg
+.dmgenv/
+out/
+win/
+dumps/
 Payload/
 
 # macOS a editory

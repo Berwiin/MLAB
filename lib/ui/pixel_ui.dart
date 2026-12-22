@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'lang.dart';
 import 'style.dart';
 
 const kAccentPx = Color(0xFFC6F81F);

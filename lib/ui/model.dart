@@ -21,6 +21,7 @@ import '../engine/looks.dart';
 import '../engine/palettes.dart';
 import '../engine/pipeline.dart';
 import '../engine/timeline.dart';
+import '../l10n.dart';
 import '../media/media.dart';
 import '../media/render_worker.dart';
 import 'text_render.dart';
@@ -916,15 +917,15 @@ class EditorModel extends ChangeNotifier {
     void edit(void Function(Params) f) => change(f, instant: true);
     void val(String label, double v, double def, void Function(Params) reset) {
       if ((v - def).abs() > 0.004) {
-        out.add(('$label ${v >= def ? '+' : ''}${(v - def).toStringAsFixed(2)}', () => edit(reset)));
+        out.add(('${tr(label)} ${v >= def ? '+' : ''}${(v - def).toStringAsFixed(2)}', () => edit(reset)));
       }
     }
 
     if (p.tool != 0 && p.look >= 0) {
       final looks = looksFor(p.tool);
       if (p.look < looks.length) {
-        final varName = p.lookVar > 0 ? ' ${kLookVariants[p.lookVar]}' : '';
-        out.add(('Filtr ${looks[p.look].name}$varName ${(p.lookAmount * 100).round()} %', () => edit((x) => x.look = -1)));
+        final varName = p.lookVar > 0 ? ' ${tr(kLookVariants[p.lookVar])}' : '';
+        out.add((tr('Filtr {0} {1} %', ['${tr(looks[p.look].name)}$varName', (p.lookAmount * 100).round()]), () => edit((x) => x.look = -1)));
       }
     }
     val('Expozice', p.exposure, 0, (x) => x.exposure = 0);
@@ -963,16 +964,16 @@ class EditorModel extends ChangeNotifier {
             x.panY = 0;
           })));
     }
-    if (p.anim != 0) out.add(('Animace ${kAnimModes[p.anim]}', () => edit((x) => x.anim = 0)));
+    if (p.anim != 0) out.add((tr('Animace {0}', [tr(kAnimModes[p.anim])]), () => edit((x) => x.anim = 0)));
     for (var i = 0; i < p.layers.length; i++) {
-      out.add(('Maska stylu ${p.layers[i].name}', () => edit((x) {
+      out.add((tr('Maska stylu {0}', [p.layers[i].name]), () => edit((x) {
             if (i < x.layers.length) x.layers.removeAt(i);
           })));
     }
     for (var i = 0; i < p.fx.length; i++) {
       final it = p.fx[i];
-      final extra = '${it.mask.active ? ' (část)' : ''}${it.on ? '' : ' (vypnuto)'}';
-      out.add(('${fxById(it.id).name}$extra', () => edit((x) {
+      final extra = '${it.mask.active ? tr(' (část)') : ''}${it.on ? '' : tr(' (vypnuto)')}';
+      out.add(('${tr(fxById(it.id).name)}$extra', () => edit((x) {
             if (i < x.fx.length) x.fx.removeAt(i);
           })));
     }
@@ -1284,7 +1285,7 @@ class EditorModel extends ChangeNotifier {
 
   /// Prida dalsi styl pres masku a vrati jeho index.
   int addLayer() {
-    change((x) => x.layers.add(StyleLayer(name: 'Maska ${x.layers.length + 1}')), instant: true);
+    change((x) => x.layers.add(StyleLayer(name: tr('Maska {0}', [x.layers.length + 1]))), instant: true);
     return p.layers.length - 1;
   }
 
@@ -1363,7 +1364,7 @@ class EditorModel extends ChangeNotifier {
       return (i, ms) async {
         final t = min(end - 1, startMs + ms);
         final f = await grabVideoFrame(v.path, sourceMsAt(cut, t), outW);
-        if (f == null) throw Exception('Snímek ve $ms ms se nepodařilo načíst');
+        if (f == null) throw Exception(tr('Snímek ve {0} ms se nepodařilo načíst', [ms]));
         return f;
       };
     }

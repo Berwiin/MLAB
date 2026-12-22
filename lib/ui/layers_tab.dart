@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import '../engine/algos.dart';
 import '../engine/palettes.dart';
 import 'mask_editor.dart';
@@ -49,17 +50,17 @@ class LayersView extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${i + 1}. ${layers[i].name}',
+                      Text('${i + 1}. ${tr(layers[i].name)}',
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                       Text(
                         layers[i].original
                             ? 'Původní fotka'
-                            : '${kAlgos[layers[i].algo].name}, '
-                                '${layers[i].custom == null ? kPalettes[layers[i].palette].name : 'vlastní paleta'}, '
+                            : '${tr(kAlgos[layers[i].algo].name)}, '
+                                '${tr(layers[i].custom == null ? kPalettes[layers[i].palette].name : 'vlastní paleta')}, '
                                 'pixel ${layers[i].pixelSize.toStringAsFixed(1)}',
                         style: TextStyle(fontSize: 12, color: St.t54),
                       ),
-                      Text('Kde: ${layers[i].mask.summary}',
+                      Text(tr('Kde: {0}', [layers[i].mask.summary]),
                           style: TextStyle(fontSize: 12, color: St.t54)),
                     ]),
                   ),
@@ -68,7 +69,7 @@ class LayersView extends StatelessWidget {
                     onChanged: (v) => m.change((x) => x.layers[i].on = v, instant: true),
                   ),
                   IconButton(
-                    tooltip: 'Kde použít',
+                    tooltip: tr('Kde použít'),
                     icon: const Icon(Icons.brush_outlined),
                     onPressed: () => editMask(context, m, layerIndex: i),
                   ),
@@ -110,12 +111,12 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
             children: [
               Row(children: [
                 Expanded(
-                  child: Text('${index + 1}. ${l.name}',
+                  child: Text('${index + 1}. ${tr(l.name)}',
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 ),
                 Switch(value: l.on, onChanged: (v) => m.change((x) => x.layers[index].on = v, instant: true)),
                 IconButton(
-                  tooltip: 'Smazat masku',
+                  tooltip: tr('Smazat masku'),
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () {
                     m.change((x) => x.layers.removeAt(index), instant: true);

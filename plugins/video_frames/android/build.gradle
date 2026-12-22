@@ -1,0 +1,18 @@
+group = 'cz.m.video_frames'
+version = '1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'cz.m.video_frames'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

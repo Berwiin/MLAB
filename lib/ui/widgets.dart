@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import '../engine/palettes.dart';
 import 'style.dart';
 

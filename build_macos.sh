@@ -3,4 +3,4 @@
 set -e
 cd "$(dirname "$0")"
 bash ci/macos.sh
-open -R MLAB-macOS.zip 2>/dev/null || true
+open -R MLAB-macOS.dmg 2>/dev/null || true

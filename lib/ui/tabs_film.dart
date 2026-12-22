@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'lang.dart';
 import '../engine/edits.dart';
 import '../engine/looks.dart';
 import 'grade_ui.dart';
@@ -172,8 +173,8 @@ class _EditsTabState extends State<EditsTab> {
             (tag.isEmpty || kGrainEdits[i].tags.contains(tag)) &&
             (!favOnly || m.isFav('edit:$i')) &&
             (ql.isEmpty ||
-                kGrainEdits[i].name.toLowerCase().contains(ql) ||
-                kGrainEdits[i].tags.any((t) => t.toLowerCase().contains(ql))))
+                _editName(i).toLowerCase().contains(ql) ||
+                kGrainEdits[i].tags.any((t) => tr(t).toLowerCase().contains(ql))))
           i
     ];
     Widget chip(String label, bool on, VoidCallback tap) => Padding(
@@ -188,7 +189,7 @@ class _EditsTabState extends State<EditsTab> {
           decoration: InputDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search, size: 20),
-            hintText: 'Hledat podle názvu nebo nálady (teplé, zrno, ČB...)',
+            hintText: tr('Hledat podle názvu nebo nálady (teplé, zrno, ČB...)'),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(St.chipRadius)),
           ),
         ),
@@ -213,14 +214,14 @@ class _EditsTabState extends State<EditsTab> {
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
           children: [
             FavFilter(favOnly: favOnly, onChanged: (v) => m.setFavOnly('edit', v)),
-            Text('${list.length} úprav. Klepnutím použiješ, a pak můžeš cokoliv doladit.',
+            Text(tr('{0} úprav. Klepnutím použiješ, a pak můžeš cokoliv doladit.', [list.length]),
                 style: TextStyle(fontSize: 12, color: St.t54)),
             const SizedBox(height: 6),
             for (final i in list)
               ThumbRow(
                 favorite: m.isFav('edit:$i'),
                 onFavorite: () => m.toggleFav('edit:$i'),
-                name: kGrainEdits[i].name,
+                name: _editName(i),
                 note: kGrainEdits[i].tags.join(' · '),
                 thumb: (thumbs != null && i < thumbs.length) ? thumbs[i] : null,
                 selected: applied == i,
@@ -235,3 +236,6 @@ class _EditsTabState extends State<EditsTab> {
     ]);
   }
 }
+
+/// Jmeno hotove upravy v jazyku aplikace, napr. TRND 01 Frame.
+String _editName(int i) => '${kGrainLooks[i ~/ kEditTemplates.length].name} ${tr(kEditTemplates[i % kEditTemplates.length])}';

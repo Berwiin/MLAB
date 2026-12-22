@@ -84,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MLAB-macOS
-          path: MLAB-macOS.zip
+          path: MLAB-macOS.dmg
 
   windows:
     needs: test
@@ -135,5 +135,5 @@ jobs:
             | --- | --- |
             | MLAB.ipa | iPhone a iPad (SideStore, FlareStore) |
             | MLAB.apk | Android 7 a novější |
-            | MLAB-macOS.zip | macOS 11 a novější |
+            | MLAB-macOS.dmg | macOS 13 a novější |
             | MLAB-Windows.zip | Windows 10 a 11 |

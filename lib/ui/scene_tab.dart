@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 
+import 'lang.dart';
 import '../engine/mask.dart';
 import '../engine/pipeline.dart';
 import '../engine/stickers.dart';
@@ -240,7 +241,7 @@ class _Track extends StatelessWidget {
                         color: l.visible ? St.text : St.t38)),
               ),
               IconButton(
-                tooltip: l.visible ? 'Skrýt' : 'Zobrazit',
+                tooltip: tr(l.visible ? 'Skrýt' : 'Zobrazit'),
                 icon: Icon(l.visible ? Icons.visibility : Icons.visibility_off, size: 18),
                 onPressed: () => m.change((x) => x.scene[index].visible = !x.scene[index].visible, instant: true),
               ),
@@ -283,7 +284,7 @@ Future<void> showSceneLayerSheet(BuildContext context, EditorModel m, int index)
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 2)),
                 ),
                 IconButton(
-                  tooltip: 'Duplikovat',
+                  tooltip: tr('Duplikovat'),
                   icon: const Icon(Icons.copy),
                   onPressed: () => m.change((x) {
                     final c = x.scene[index].copyWith(id: m.newLayerId());
@@ -293,7 +294,7 @@ Future<void> showSceneLayerSheet(BuildContext context, EditorModel m, int index)
                   }, instant: true),
                 ),
                 IconButton(
-                  tooltip: 'Smazat vrstvu',
+                  tooltip: tr('Smazat vrstvu'),
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () {
                     m.change((x) => x.scene.removeAt(index), instant: true);

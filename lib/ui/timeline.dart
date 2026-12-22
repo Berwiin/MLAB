@@ -2,9 +2,10 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'lang.dart';
 import '../engine/timeline.dart';
 import 'model.dart';
 
@@ -110,7 +111,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
 
   Widget _transport() {
     Widget b(IconData i, String tip, VoidCallback f, {double size = 20}) => IconButton(
-          tooltip: tip,
+          tooltip: tr(tip),
           onPressed: f,
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
@@ -143,7 +144,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
           margin: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(color: _R.button, borderRadius: BorderRadius.circular(6)),
           child: IconButton(
-            tooltip: m.videoPlaying ? 'Pauza' : 'Přehrát',
+            tooltip: tr(m.videoPlaying ? 'Pauza' : 'Přehrát'),
             padding: EdgeInsets.zero,
             onPressed: m.toggleVideoPlay,
             icon: Icon(m.videoPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: _R.text, size: 24),
@@ -157,7 +158,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
           width: 90,
           child: Align(
             alignment: Alignment.centerRight,
-            child: Text('${m.clips.length} ${m.clips.length == 1 ? 'klip' : (m.clips.length < 5 ? 'klipy' : 'klipů')}',
+            child: Text(clipCount(m.clips.length),
                 style: const TextStyle(color: _R.dim, fontSize: 11)),
           ),
         ),
@@ -423,7 +424,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
   }
 
   static String _speedText(double s) =>
-      s == s.roundToDouble() ? s.toStringAsFixed(0) : s.toString().replaceAll('.', ',');
+      s == s.roundToDouble() ? s.toStringAsFixed(0) : decimals(s.toString());
 
   void _speedSheet(int i) {
     showModalBottomSheet<void>(
@@ -435,7 +436,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Rychlost klipu ${i + 1}',
+              Text(tr('Rychlost klipu {0}', [i + 1]),
                   style: const TextStyle(color: _R.text, fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               const Text('Pomalejší klip se na ose prodlouží, rychlejší zkrátí.',
@@ -668,7 +669,7 @@ class _TrackPainter extends CustomPainter {
       if (c.speed != 1) '${c.speed == c.speed.roundToDouble() ? c.speed.toStringAsFixed(0) : c.speed}×',
       if (c.reverse) '◀◀',
     ].join('  ');
-    final name = 'Klip ${i + 1}${badges.isEmpty ? '' : '  $badges'}';
+    final name = '${tr('Klip {0}', [i + 1])}${badges.isEmpty ? '' : '  $badges'}';
     if (r.width > 26) {
       _text(canvas, name, Offset(max(r.left, labelW) + 4, r.top + 1.5),
           const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700),

@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../engine/fx_film.dart' show kBorderNames, kPaperNames;
+import 'lang.dart';
 import 'style.dart';
 
 /// Popisy nastroju: podrzenim radku se zobrazi, co nastroj dela (jako Know Your Tools v RNI).

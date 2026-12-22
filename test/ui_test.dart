@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dithr/engine/timeline.dart';
+import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_sheet.dart';
@@ -44,7 +45,18 @@ Uint8List photo() {
   return Uint8List.fromList(img.encodePng(im));
 }
 
+final _czech = RegExp('[ěščřžýáíéůúťďňĚŠČŘŽÝÁÍÉŮÚŤĎŇ]');
+
+/// Texty na obrazovce, ktere zustaly cesky.
+Set<String> czechTexts(WidgetTester t) => {
+      for (final w in t.widgetList<RichText>(find.byType(RichText, skipOffstage: false)))
+        if (_czech.hasMatch(w.text.toPlainText())) w.text.toPlainText(),
+      for (final w in t.widgetList<Tooltip>(find.byType(Tooltip, skipOffstage: false)))
+        if (_czech.hasMatch(w.message ?? '')) w.message!,
+    };
+
 void main() {
+  tearDown(() => langEn = false);
   late Directory tmp;
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('mlab');
@@ -60,6 +72,48 @@ void main() {
     t.view.physicalSize = s;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
+  }
+
+  for (var tool = 0; tool < 4; tool++) {
+    testWidgets('anglictina ${kTools[tool].name}', (t) async {
+      langEn = true;
+      size(t, const Size(430, 6000)); // vysoke okno, aby se postavily cele seznamy
+      late EditorModel m;
+      await t.runAsync(() async {
+        m = EditorModel();
+        m.activeTool = tool;
+        await m.loadImage(photo());
+      });
+      m.video = const VideoInfo('x.mp4', 5000, 1280, 720);
+      m.p.clips = wholeClip(5000);
+      St.apply(tool);
+      final left = <String>{};
+      await t.pumpWidget(MaterialApp(theme: St.theme(), home: const HomePage()));
+      await t.pump(const Duration(milliseconds: 100));
+      left.addAll(czechTexts(t));
+      await t.pumpWidget(MaterialApp(key: UniqueKey(), theme: St.theme(), home: EditorPage(m)));
+      await t.pump(const Duration(milliseconds: 300));
+      final n = DefaultTabController.of(t.element(find.byType(TabBarView))).length;
+      for (var i = 0; i < n; i++) {
+        DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(i);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.pump(const Duration(milliseconds: 500));
+        left.addAll(czechTexts(t));
+      }
+      showModalBottomSheet<void>(
+          context: t.element(find.byType(EditorPage)), isScrollControlled: true, builder: (_) => ExportSheet(m));
+      await t.pump(const Duration(milliseconds: 500));
+      left.addAll(czechTexts(t));
+      t.takeException();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 3));
+      await t.runAsync(() async {
+        m.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await t.pump(const Duration(seconds: 3));
+      expect(left, isEmpty);
+    });
   }
 
   for (final e in sizes.entries) {

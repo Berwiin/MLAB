@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'lang.dart';
 import '../engine/algos.dart';
 import '../engine/palettes.dart';
 import '../engine/pipeline.dart';
@@ -45,7 +46,7 @@ class StyleTab extends StatelessWidget {
           PixelToggle(label: 'Celkový styl', selected: m.styleView == 0, onTap: () => m.setStyleView(0)),
           const SizedBox(width: 6),
           PixelToggle(
-              label: 'Masky (${p.layers.length})', selected: m.styleView == 1, onTap: () => m.setStyleView(1)),
+              label: tr('Masky ({0})', [p.layers.length]), selected: m.styleView == 1, onTap: () => m.setStyleView(1)),
         ]),
       ),
       Expanded(child: m.styleView == 1 ? LayersView(m) : _overall(context, p, algo, thumbs)),
@@ -168,7 +169,7 @@ class _PaletteTabState extends State<PaletteTab> {
       return;
     }
     m.change((x) => x.custom = cols, instant: true);
-    showToast(context, 'Vloženo ${cols.length} barev');
+    showToast(context, tr('Vloženo {0} barev', [cols.length]));
   }
 
   Widget _swatch(int c, VoidCallback onTap, {VoidCallback? onLongPress, bool off = false}) => GestureDetector(
@@ -236,7 +237,7 @@ class _PaletteTabState extends State<PaletteTab> {
               ),
             ),
           ),
-        SectionLabel('Vlastní paleta (${cols.length} barev)'),
+        SectionLabel(tr('Vlastní paleta ({0} barev)', [cols.length])),
         Text('Klepnutím barvu vypneš nebo zapneš, podržením ji upravíš.',
             style: TextStyle(fontSize: 11, color: St.t38)),
         const SizedBox(height: 6),
@@ -318,7 +319,7 @@ class _PaletteTabState extends State<PaletteTab> {
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
             onPressed: () => m.change((x) => x.custom = rgbLevels(_rgbCount.round()), instant: true),
-            child: Text('Použít RGB (${_rgbCount.round() * _rgbCount.round() * _rgbCount.round()} barev)'),
+            child: Text(tr('Použít RGB ({0} barev)', [_rgbCount.round() * _rgbCount.round() * _rgbCount.round()])),
           ),
         ),
         Row(children: [

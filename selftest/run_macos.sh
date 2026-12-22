@@ -1,6 +1,10 @@
 #!/bin/bash
 mkdir -p out
-rm -rf /tmp/mlabtest; mkdir /tmp/mlabtest; ditto -x -k MLAB-macOS.zip /tmp/mlabtest
+rm -rf /tmp/mlabtest; mkdir /tmp/mlabtest
+hdiutil attach MLAB-macOS.dmg -nobrowse -mountpoint /tmp/mlabdmg | tail -1
+ls -la /tmp/mlabdmg; readlink /tmp/mlabdmg/Applications
+open /tmp/mlabdmg; sleep 6; screencapture -x out/dmg.png
+ditto /tmp/mlabdmg/MLAB.app /tmp/mlabtest/MLAB.app
 APP=/tmp/mlabtest/MLAB.app
 codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tail -3
 open "$APP" --stdout /tmp/mlabtest/stdout.txt --stderr /tmp/mlabtest/stderr.txt
