@@ -666,7 +666,7 @@ class _TrackPainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTRB(r.left, r.top, r.right, r.top + headH), Paint()..color = _R.clipHead);
     final badges = [
       if (c.speed != 1) '${c.speed == c.speed.roundToDouble() ? c.speed.toStringAsFixed(0) : c.speed}×',
-      if (c.reverse) '◀◀',
+      if (c.reverse) '«',
     ].join('  ');
     final name = '${tr('Klip {0}', [i + 1])}${badges.isEmpty ? '' : '  $badges'}';
     if (r.width > 26) {

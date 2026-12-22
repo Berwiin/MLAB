@@ -306,6 +306,7 @@ class _ExportSheetState extends State<ExportSheet> {
                 if (m.p.tool == 0) const ButtonSegment(value: OutKind.svg, label: Text('SVG')),
               ],
               selected: {kind},
+              showSelectedIcon: false,
               onSelectionChanged: running ? null : (s) => _setKind(s.first),
             ),
             const SizedBox(height: 8),
