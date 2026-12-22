@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:dithr/engine/pipeline.dart';
+import 'package:dithr/engine/fx.dart';
 import 'package:dithr/engine/timeline.dart';
 import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
