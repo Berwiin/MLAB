@@ -11,7 +11,7 @@ add NSCameraUsageDescription "Pořízení fotek a videí k úpravě. Taking phot
 add NSMicrophoneUsageDescription "Zvuk při natáčení videa. Sound while recording video."
 add CFBundleDisplayName MLAB
 add CFBundleName MLAB
-perl -pi -e 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]*RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab.RunnerTests;/; s/PRODUCT_BUNDLE_IDENTIFIER = (?!cz\.m\.lab)[^;]*;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab;/' ios/Runner.xcodeproj/project.pbxproj
+perl -pi -e 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]*RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab.RunnerTests;/; s/IPHONEOS_DEPLOYMENT_TARGET = [\d.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/; s/PRODUCT_BUNDLE_IDENTIFIER = (?!cz\.m\.lab)[^;]*;/PRODUCT_BUNDLE_IDENTIFIER = cz.m.lab;/' ios/Runner.xcodeproj/project.pbxproj
 
 flutter pub get
 dart run flutter_launcher_icons -f pubspec.yaml

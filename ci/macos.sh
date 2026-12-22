@@ -13,7 +13,7 @@ for E in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlement
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.downloads.read-write bool true" "$E" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.personal-information.photos-library bool true" "$E" 2>/dev/null || true
 done
-perl -pi -e 's/MACOSX_DEPLOYMENT_TARGET = 10\.\d+;/MACOSX_DEPLOYMENT_TARGET = 13.0;/g' macos/Runner.xcodeproj/project.pbxproj
+perl -pi -e 's/MACOSX_DEPLOYMENT_TARGET = [\d.]+;/MACOSX_DEPLOYMENT_TARGET = 13.0;/g' macos/Runner.xcodeproj/project.pbxproj
 
 # vetsi okno: na pocitaci je panel vedle obrazku
 python3 - <<'PY'

@@ -24,6 +24,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:video_frames/video_frames.dart';
 
 final _shotKey = GlobalKey();
 final _nav = GlobalKey<NavigatorState>();
@@ -285,9 +286,8 @@ Future<void> _run() async {
       var colors = '';
       var colorsOk = true;
       for (final fr in [0, 10, n ~/ 2, 7, n - 5, n ~/ 3, 61, 60]) {
-        final f = await grabVideoFrame(v.path, ((fr + 0.5) * 1000 / 30).round(), 640);
-        check(f != null, 'snimek $fr je prazdny');
-        final r = readFrame(f!);
+        final f = await VideoFrames.frame(v.path, ((fr + 0.5) * 1000 / 30).round(), 640);
+        final r = readFrame(Frame(f.w, f.h, f.rgba));
         final d = (r.frame - fr).abs();
         if (d > worst) worst = d;
         diffs.add('$fr>${r.frame}');

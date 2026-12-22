@@ -18,7 +18,10 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
-/** Snimky z videa pres MediaMetadataRetriever: presny snimek, otoceni i HDR resi system. */
+/**
+ * Snimky z videa. Bezne video dekoduje rovnou MediaCodec (rychle), HDR a vse,
+ * co se tak nepovede, prevezme MediaMetadataRetriever.
+ */
 public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
     private MethodChannel channel;
     private ExecutorService worker;
@@ -29,6 +32,8 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     private int width;
     private int height;
     private int durationMs;
+    private Decoder decoder;
+    private boolean decoderFailed;
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
@@ -126,6 +131,39 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         int w = Math.max(2, (int) Math.round(width * k));
         int h = Math.max(2, (int) Math.round(height * k));
         long us = Math.max(0, ms) * 1000L;
+        if (!decoderFailed) {
+            try {
+                if (decoder == null) decoder = new Decoder(p);
+                if (!decoder.hdr) return picture(w, h, decoder.frame(us, w, h));
+            } catch (Exception e) {
+                android.util.Log.w("MLAB", "MediaCodec: " + e);
+                closeDecoder();
+                decoderFailed = true;
+            }
+        }
+        Bitmap b = grab(us, w, h);
+        if (b == null && decoder != null) return picture(w, h, decoder.frame(us, w, h));
+        if (b == null) throw new Exception("Snímek z videa se nepodařilo načíst");
+        if (b.getWidth() != w || b.getHeight() != h) {
+            Bitmap c = Bitmap.createScaledBitmap(b, w, h, true);
+            if (c != b) b.recycle();
+            b = c;
+        }
+        ByteBuffer buf = ByteBuffer.allocate(w * h * 4);
+        b.copyPixelsToBuffer(buf);
+        b.recycle();
+        return picture(w, h, buf.array());
+    }
+
+    private static Map<String, Object> picture(int w, int h, byte[] rgba) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("w", w);
+        m.put("h", h);
+        m.put("rgba", rgba);
+        return m;
+    }
+
+    private Bitmap grab(long us, int w, int h) {
         Bitmap b = null;
         // na uplnem konci nemusi byt snimek: zkusit o kousek driv a pak nejblizsi klicovy
         for (int i = 0; i < 4 && b == null; i++) {
@@ -135,29 +173,23 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
                     ? retriever.getScaledFrameAtTime(t, opt, w, h)
                     : retriever.getFrameAtTime(t, opt);
         }
-        if (b == null) throw new Exception("Snímek z videa se nepodařilo načíst");
-        if (b.getConfig() != Bitmap.Config.ARGB_8888) {
+        if (b != null && b.getConfig() != Bitmap.Config.ARGB_8888) {
             Bitmap c = b.copy(Bitmap.Config.ARGB_8888, false);
             b.recycle();
             b = c;
         }
-        if (b.getWidth() != w || b.getHeight() != h) {
-            Bitmap c = Bitmap.createScaledBitmap(b, w, h, true);
-            if (c != b) b.recycle();
-            b = c;
-        }
-        ByteBuffer buf = ByteBuffer.allocate(w * h * 4);
-        b.copyPixelsToBuffer(buf);
-        b.recycle();
-        Map<String, Object> m = new HashMap<>();
-        m.put("w", w);
-        m.put("h", h);
-        m.put("rgba", buf.array());
-        return m;
+        return b;
+    }
+
+    private void closeDecoder() {
+        if (decoder != null) decoder.release();
+        decoder = null;
     }
 
     private void close() {
         path = null;
+        closeDecoder();
+        decoderFailed = false;
         if (retriever == null) return;
         try {
             retriever.release();
