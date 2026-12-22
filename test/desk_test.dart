@@ -66,10 +66,11 @@ Future<void> _fonts() async {
 void main() {
   late Directory tmp;
   setUpAll(_fonts);
-  setUp(() {
+  setUp(() async {
     deskOverride = true;
     tmp = Directory.systemTemp.createTempSync('mlab');
     PathProviderPlatform.instance = _Paths(tmp.path);
+    await EditorModel.dataDir(); // drzi se v pameti, musi vzniknout mimo test
   });
   tearDown(() {
     langEn = false;
