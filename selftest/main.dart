@@ -1,0 +1,388 @@
+// Samokontrola MLAB: spusti se na skutecnem systemu (iOS simulator, Android emulator,
+// macOS, Windows), projde vsechny casti aplikace a zapise report.json a snimky obrazovky.
+// Neni soucasti vydanych aplikaci, stavi se jen v .github/workflows/check.yml.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:dithr/engine/fx.dart';
+import 'package:dithr/engine/looks.dart';
+import 'package:dithr/engine/frame.dart';
+import 'package:dithr/engine/pipeline.dart';
+import 'package:dithr/engine/timeline.dart';
+import 'package:dithr/media/media.dart';
+import 'package:dithr/ui/editor_page.dart';
+import 'package:dithr/ui/export_sheet.dart';
+import 'package:dithr/ui/home_page.dart';
+import 'package:dithr/ui/model.dart';
+import 'package:dithr/ui/style.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
+import 'package:path_provider/path_provider.dart';
+
+final _shotKey = GlobalKey();
+final _nav = GlobalKey<NavigatorState>();
+final report = <Map<String, Object?>>[];
+final flutterErrors = <String>[];
+late Directory outDir;
+
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    FlutterError.onError = (d) {
+      flutterErrors.add(d.exceptionAsString().split('\n').first);
+      FlutterError.presentError(d);
+    };
+    initDesktopVideo();
+    runApp(RepaintBoundary(
+      key: _shotKey,
+      child: ValueListenableBuilder<int>(
+        valueListenable: themeTick,
+        builder: (_, __, ___) => MaterialApp(
+          navigatorKey: _nav,
+          debugShowCheckedModeBanner: false,
+          theme: St.theme(),
+          home: const HomePage(),
+        ),
+      ),
+    ));
+    await _run();
+  }, (e, s) => flutterErrors.add('zone: $e'));
+}
+
+Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+Future<void> step(String name, Future<Object?> Function() f, {int timeout = 90}) async {
+  final sw = Stopwatch()..start();
+  debugPrint('SELFTEST start $name');
+  final r = <String, Object?>{'name': name};
+  try {
+    final v = await f().timeout(Duration(seconds: timeout));
+    r['ok'] = true;
+    if (v != null) r['info'] = v.toString();
+  } catch (e) {
+    r['ok'] = false;
+    r['info'] = e.toString();
+  }
+  r['ms'] = sw.elapsedMilliseconds;
+  report.add(r);
+  debugPrint('SELFTEST ${r['ok'] == true ? 'OK  ' : 'FAIL'} $name ${r['ms']} ms ${r['info'] ?? ''}');
+  await _write(false);
+}
+
+Future<void> _write(bool done) async {
+  await File('${outDir.path}/report.json').writeAsString(jsonEncode({
+    'os': Platform.operatingSystem,
+    'version': Platform.operatingSystemVersion,
+    'mode': kReleaseMode ? 'release' : (kProfileMode ? 'profile' : 'debug'),
+    'done': done,
+    'errors': flutterErrors,
+    'steps': report,
+  }));
+}
+
+Future<void> shot(String name) async {
+  await _wait(500);
+  final b = _shotKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+  final im = await b.toImage(pixelRatio: 1.5);
+  final d = await im.toByteData(format: ui.ImageByteFormat.png);
+  await File('${outDir.path}/$name.png').writeAsBytes(d!.buffer.asUint8List());
+  im.dispose();
+}
+
+void check(bool c, String msg) {
+  if (!c) throw Exception(msg);
+}
+
+Future<Uint8List> asset(String n) async => (await rootBundle.load('selftest/assets/$n')).buffer.asUint8List();
+
+Future<String> assetFile(String n) async {
+  final f = File('${(await getTemporaryDirectory()).path}/$n');
+  await f.writeAsBytes(await asset(n), flush: true);
+  return f.path;
+}
+
+/// Cislo snimku z carovveho kodu nahore a kontrola barev ctyr poli.
+({int frame, String colors, bool colorsOk}) readFrame(Frame f) {
+  List<int> px(double u, double v) {
+    final x = (u * f.w).floor(), y = (v * f.h).floor();
+    final i = (y * f.w + x) * 4;
+    return [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]];
+  }
+
+  var n = 0;
+  for (var b = 0; b < 8; b++) {
+    n = (n << 1) | (px((b + 0.5) / 8, 0.12)[1] > 128 ? 1 : 0);
+  }
+  final r = px(0.25, 0.45), g = px(0.75, 0.45), bl = px(0.25, 0.85), w = px(0.75, 0.85);
+  bool near(List<int> a, List<int> b) =>
+      (a[0] - b[0]).abs() < 45 && (a[1] - b[1]).abs() < 45 && (a[2] - b[2]).abs() < 45;
+  return (
+    frame: n,
+    colors: 'R$r G$g B$bl W$w',
+    colorsOk: near(r, [220, 30, 30]) && near(g, [30, 200, 30]) && near(bl, [30, 30, 220]) && near(w, [225, 225, 225]),
+  );
+}
+
+Future<void> openEditor(EditorModel m) async {
+  St.apply(m.p.tool);
+  themeTick.value++;
+  _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => EditorPage(m)));
+  await _wait(700);
+}
+
+Future<void> tab(int i) async {
+  Element? found;
+  void walk(Element e) {
+    if (e.widget is TabBarView) found = e;
+    e.visitChildren(walk);
+  }
+
+  _nav.currentContext!.visitChildElements(walk);
+  if (found != null) DefaultTabController.of(found!).animateTo(i);
+  await _wait(700);
+}
+
+Future<void> settle(EditorModel m) async {
+  for (var i = 0; i < 400; i++) {
+    await _wait(50);
+    if (!m.busy && m.previewImage != null) break;
+  }
+  check(m.error == null, 'chyba modelu: ${m.error}');
+  check(m.previewImage != null, 'nahled se nevykreslil');
+}
+
+Future<void> _run() async {
+  final base = Platform.isAndroid ? (await getExternalStorageDirectory())! : await getApplicationSupportDirectory();
+  outDir = Directory('${base.path}/selftest');
+  if (await outDir.exists()) await outDir.delete(recursive: true);
+  await outDir.create(recursive: true);
+  await _write(false);
+  await _wait(1500);
+
+  final m = EditorModel();
+
+  await step('domovska obrazovka', () async {
+    await shot('01_home');
+    final s = MediaQuery.of(_nav.currentContext!).size;
+    return 'okno ${s.width.round()}x${s.height.round()}, dokumenty ${(await getApplicationDocumentsDirectory()).path}';
+  });
+
+  for (final f in ['photo.jpg', 'photo.png', 'photo.webp', 'photo.heic']) {
+    await step('otevrit $f', () async {
+      m.activeTool = 0;
+      await m.loadImage(await asset(f));
+      await settle(m);
+      if (f == 'photo.jpg') {
+        check(m.previewH > m.previewW, 'EXIF otoceni se nepouzilo');
+        check(m.captureDate?.year == 2024, 'datum z EXIF chybi');
+      }
+      return '${m.previewW}x${m.previewH}';
+    });
+  }
+
+  for (var t = 0; t < 4; t++) {
+    final name = kTools[t].name;
+    await step('$name fotka', () async {
+      m.activeTool = t;
+      await m.loadImage(await asset('photo.jpg'));
+      if (t != 0) m.change((p) => p.look = 2);
+      m.change((p) => p.fx.add(FxItem(t == 0 ? 'glow' : 'fgrain')));
+      await settle(m);
+      await openEditor(m);
+      await _wait(2500);
+      await shot('1${t}_${name}_editor');
+      await tab(1);
+      await shot('1${t}_${name}_tab1');
+      return '${m.previewW}x${m.previewH}';
+    });
+    await step('$name vsechny efekty', () async {
+      final bad = <String>[];
+      for (final d in kFx) {
+        m.change((p) => p.fx = [FxItem(d.id)]);
+        await settle(m).catchError((Object e) => bad.add('${d.id}: $e'));
+      }
+      check(bad.isEmpty, bad.join('; '));
+      return '${kFx.length} efektu';
+    }, timeout: 240);
+    if (t != 0) {
+      await step('$name vsechny filtry', () async {
+        final n = looksFor(t).length;
+        for (var i = 0; i < n; i++) {
+          m.change((p) => p
+            ..fx = []
+            ..look = i);
+          await settle(m);
+        }
+        return '$n filtru';
+      }, timeout: 240);
+    }
+    await step('$name text a ikona', () async {
+      m.addTextLayer();
+      await settle(m);
+      m.undo();
+      await settle(m);
+      return null;
+    });
+    _nav.currentState!.popUntil((r) => r.isFirst);
+    await _wait(500);
+  }
+
+  await step('AI vyber objektu', () async => m.detectSubject());
+
+  // exporty fotky
+  m.activeTool = 0;
+  await m.loadImage(await asset('photo.png'));
+  await settle(m);
+  File? pngFile;
+  await step('export PNG a JPG', () async {
+    final src = m.exportSource(1080, startMs: 0);
+    final f = await src(0, 0);
+    final png = await compute(renderPng, RenderJob(f.rgba, f.w, f.h, m.p.clone(), 1080, extras: m.extras));
+    pngFile = await exportPng(png);
+    final jpg = await exportJpg(await compute(renderJpg, JpgJob(RenderJob(f.rgba, f.w, f.h, m.p.clone(), 1080), 90)));
+    return 'PNG ${await pngFile!.length()} B, JPG ${await jpg.length()} B';
+  });
+  await step('export GIF z animace', () async {
+    final p = m.p.clone()..anim = 1;
+    final f = await exportGif(
+        source: m.exportSource(320, startMs: 0), params: p, frames: 10, fps: 10, outW: 320, onProgress: (_) {}, cancelled: () => false);
+    return '${await f.length()} B';
+  });
+
+  // video
+  final videos = [('h264.mp4', 640, 360, 150), ('portrait.mp4', 360, 640, 120), ('hevc10.mov', 640, 360, 90)];
+  for (final (file, w, h, n) in videos) {
+    await step('video $file otevreni', () async {
+      m.activeTool = 0;
+      await m.loadVideo(await assetFile(file));
+      check(m.error == null, 'chyba: ${m.error}');
+      check(m.video != null, 'video se neotevrelo');
+      final v = m.video!;
+      check(v.w == w && v.h == h, 'rozmery ${v.w}x${v.h}, cekal ${w}x$h');
+      check((v.durationMs - n * 1000 / 30).abs() < 150, 'delka ${v.durationMs} ms');
+      await settle(m);
+      return '${v.w}x${v.h}, ${v.durationMs} ms';
+    });
+    await step('video $file snimky', () async {
+      final v = m.video!;
+      final diffs = <String>[];
+      var worst = 0;
+      var colors = '';
+      var colorsOk = true;
+      for (final fr in [0, 10, n ~/ 2, 7, n - 5, n ~/ 3, 61, 60]) {
+        final f = await grabVideoFrame(v.path, ((fr + 0.5) * 1000 / 30).round(), 640);
+        check(f != null, 'snimek $fr je prazdny');
+        final r = readFrame(f!);
+        final d = (r.frame - fr).abs();
+        if (d > worst) worst = d;
+        diffs.add('$fr>${r.frame}');
+        colors = r.colors;
+        colorsOk = colorsOk && r.colorsOk;
+      }
+      final info = 'snimky ${diffs.join(' ')}, barvy $colors';
+      check(worst <= 1, 'spatny snimek: $info');
+      check(colorsOk, 'spatne barvy: $info');
+      return info;
+    });
+  }
+
+  await step('strih videa', () async {
+    m.activeTool = 0;
+    await m.loadVideo(await assetFile('h264.mp4'));
+    await settle(m);
+    await openEditor(m);
+    await _wait(3500);
+    m.scrubTo(2000);
+    await _wait(1200);
+    check(m.splitAtPlayhead(), 'rozdeleni neproslo');
+    m.duplicateClipAt(0);
+    m.setClipSpeedAt(1, 2);
+    m.reverseClipAt(2);
+    await _wait(1500);
+    check(m.clips.length == 3, 'klipu ${m.clips.length}');
+    check((m.seqLengthMs - 6000).abs() < 120, 'delka ${m.seqLengthMs}');
+    check(m.filmFrames.isNotEmpty, 'nahledy klipu chybi');
+    await shot('20_video_strih');
+    return '${m.clips.length} klipy, ${m.seqLengthMs} ms, ${m.filmFrames.length} nahledu';
+  });
+  await step('prehravani strihu', () async {
+    m.scrubTo(0);
+    await _wait(800);
+    var shown = 0;
+    ui.Image? last;
+    void l() {
+      if (!identical(last, m.previewImage)) {
+        last = m.previewImage;
+        shown++;
+      }
+    }
+
+    m.addListener(l);
+    m.toggleVideoPlay();
+    await _wait(3000);
+    m.stopVideo();
+    m.removeListener(l);
+    check(shown > 6, 'jen $shown snimku za 3 s');
+    return '${(shown / 3).toStringAsFixed(1)} snimku za sekundu';
+  });
+  await step('export GIF ze strihu', () async {
+    final f = await exportGif(
+        source: m.exportSource(320, startMs: 0), params: m.p.clone(), frames: 12, fps: 10, outW: 320, onProgress: (_) {}, cancelled: () => false);
+    return '${await f.length()} B';
+  });
+  File? mp4;
+  await step('export MP4 ze strihu', () async {
+    // bez ditheru, aby sel precist carovy kod
+    final p = Params(tool: 3, pixelSize: 1)..clips = [for (final c in m.clips) c.copy()];
+    mp4 = await exportMp4(
+        source: m.exportSource(640, startMs: 0), params: p, frames: 60, fps: 30, outW: 640, onProgress: (_) {}, cancelled: () => false);
+    final v = await probeVideo(mp4!.path);
+    check((v.durationMs - 2000).abs() < 200, 'delka ${v.durationMs}');
+    final res = <String>[];
+    for (final fr in [5, 30, 55]) {
+      final f = await grabVideoFrame(mp4!.path, ((fr + 0.5) * 1000 / 30).round(), 640);
+      final r = readFrame(f!);
+      res.add('$fr>${r.frame}');
+      check((r.frame - fr).abs() <= 1, 'spatny snimek ${res.join(' ')}');
+      check(r.colorsOk, 'spatne barvy ${r.colors}');
+    }
+    return '${await mp4!.length()} B, ${v.w}x${v.h}, ${v.durationMs} ms, ${res.join(' ')}';
+  }, timeout: 180);
+  await step('okno exportu', () async {
+    showModalBottomSheet<void>(
+        context: _nav.currentContext!, isScrollControlled: true, backgroundColor: St.panel, builder: (_) => ExportSheet(m));
+    await shot('21_export');
+    _nav.currentState!.pop();
+    await _wait(400);
+    return null;
+  });
+  if (!Platform.isMacOS) {
+    // na macOS v CI by cekalo na potvrzeni pristupu k Fotkam
+    await step('ulozit do galerie', () async {
+      await Gal.putImage(pngFile!.path);
+      if (mp4 != null) await Gal.putVideo(mp4!.path);
+      return null;
+    }, timeout: 40);
+  }
+  _nav.currentState!.popUntil((r) => r.isFirst);
+  await step('historie', () async {
+    await m.closeSource();
+    check(m.history.isNotEmpty, 'historie je prazdna');
+    final v = m.history.firstWhere((e) => e.isVideo);
+    await m.openHistory(v);
+    await settle(m);
+    check(m.clips.length == 3, 'strih se z historie nenacetl: ${m.clips.length}');
+    await m.closeSource();
+    return '${m.history.length} polozek';
+  });
+
+  await _write(true);
+  debugPrint('SELFTEST DONE');
+  if (isDesktop) exit(0);
+}

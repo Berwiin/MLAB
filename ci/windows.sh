@@ -9,7 +9,7 @@ perl -pi -e 's/"dithr"/"MLAB"/g; s/dithr\.exe/MLAB.exe/g' windows/runner/Runner.
 
 flutter pub get
 dart run flutter_launcher_icons -f ci/icons/windows.yaml
-flutter build windows --release
+flutter build windows --release -t "$TARGET"
 OUT=build/windows/x64/runner/Release
 rm -f MLAB-Windows.zip
 powershell -NoProfile -Command "Compress-Archive -Path '$OUT/*' -DestinationPath 'MLAB-Windows.zip' -Force"

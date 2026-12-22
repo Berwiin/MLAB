@@ -20,7 +20,12 @@ if [ -f ios/Podfile ]; then
   perl -pi -e "s/^#?\s*platform :ios.*/platform :ios, '13.0'/" ios/Podfile
   (cd ios && pod install)
 fi
-flutter build ios --release --no-codesign
+if [ -n "$MLAB_SIMULATOR" ]; then
+  # samokontrola v simulatoru (jen ladici build, jiny simulator neumi)
+  flutter build ios --simulator --debug -t "$TARGET"
+  exit 0
+fi
+flutter build ios --release --no-codesign -t "$TARGET"
 
 rm -rf Payload MLAB.ipa
 mkdir Payload

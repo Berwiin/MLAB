@@ -20,7 +20,7 @@ dart run flutter_launcher_icons -f ci/icons/macos.yaml
 if [ -f macos/Podfile ]; then
   perl -pi -e "s/^#?\s*platform :osx.*/platform :osx, '11.0'/" macos/Podfile
 fi
-flutter build macos --release
+flutter build macos --release -t "$TARGET"
 APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
 rm -f MLAB-macOS.zip
 ditto -c -k --sequesterRsrc --keepParent "$APP" MLAB-macOS.zip
