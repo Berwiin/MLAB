@@ -1,6 +1,7 @@
 // Pocitacova verze: okna na sirku, anglictina, zkratky, prave tlacitko, uchopy vrstev, casova osa.
 // Snimky obrazovek uklada do out/ (vetev check-layout).
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -19,9 +20,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
-import 'ui_test.dart' show czechTexts, photo;
+import 'ui_test.dart' show czechTexts;
 
 class _Paths extends PathProviderPlatform {
   final String root;
@@ -60,7 +62,27 @@ Future<void> _fonts() async {
   for (final f in ['Roboto', 'Helvetica Neue', 'Avenir Next', 'Georgia']) {
     await load(f, text);
   }
+  await load('FlutterTest', text);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+/// Obloha, slunce a kopce, aby bylo na snimcich videt, co efekty delaji.
+Uint8List bigPhoto() {
+  final im = img.Image(width: 480, height: 320);
+  for (final p in im) {
+    final x = p.x, y = p.y;
+    final hill = 210 + 30 * sin(x / 60), near = 260 + 18 * sin(x / 35 + 2);
+    if (y > near) {
+      p.setRgb(30, 60 + x ~/ 12, 40);
+    } else if (y > hill) {
+      p.setRgb(70, 110, 90);
+    } else if ((x - 340) * (x - 340) + (y - 100) * (y - 100) < 2200) {
+      p.setRgb(255, 230, 150);
+    } else {
+      p.setRgb(90 + y ~/ 2, 120 + y ~/ 3, 220 - y ~/ 3);
+    }
+  }
+  return Uint8List.fromList(img.encodePng(im));
 }
 
 void main() {
@@ -103,7 +125,7 @@ void main() {
       m = EditorModel();
       m.activeTool = tool;
       log('model $tool');
-      await m.loadImage(photo());
+      await m.loadImage(bigPhoto());
       log('nacteno ${m.error}');
       for (var i = 0; i < 100 && m.previewImage == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -179,7 +201,8 @@ void main() {
             if (e.key == 'bezne' && i == (tool == 0 ? 0 : 1)) await shot(t, 'editor_${tool}_${video ? 'video' : 'foto'}');
           }
           // efekt v pravem panelu
-          m.change((x) => x.fx.add(FxItem(tool == 0 ? 'slices' : 'fscan')), instant: true);
+          m.change((x) => x.fx.add(FxItem(tool == 0 ? 'slices' : 'fscan')..params['dir'] = video ? 45 : 90), instant: true);
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
           await settle(t);
           showFxSheet(t.element(find.byType(EditorPage)), m, 0);
           await settle(t);

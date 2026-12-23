@@ -219,8 +219,8 @@ class ThumbRow extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(St.light ? 0 : 8),
                 child: SizedBox(
-                  width: 128,
-                  height: 84,
+                  width: deskUi ? 100 : 128,
+                  height: deskUi ? 66 : 84,
                   child: preview ?? (t != null
                       ? Image.memory(t,
                           fit: BoxFit.cover, filterQuality: FilterQuality.none, gaplessPlayback: true)

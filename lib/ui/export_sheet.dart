@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/pipeline.dart';
@@ -296,6 +297,11 @@ class _ExportSheetState extends State<ExportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (deskUi)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 14),
+                child: Text('Exportovat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              ),
             SegmentedButton<OutKind>(
               segments: [
                 const ButtonSegment(value: OutKind.png, label: Text('PNG')),

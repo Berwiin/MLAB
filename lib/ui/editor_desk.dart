@@ -181,7 +181,7 @@ extension _DeskEditor on _EditorPageState {
           child: LayoutBuilder(builder: (context, c) {
             final panels = m.hasSource && !_hideUi;
             final list = (c.maxWidth * 0.25).clamp(290.0, 380.0).toDouble();
-            final side = (c.maxWidth * 0.22).clamp(260.0, 340.0).toDouble();
+            final side = (c.maxWidth * 0.23).clamp(270.0, 360.0).toDouble();
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               DeskMenuBar(_commands(), bg: St.panel, fg: St.text),
               _deskBar(c.maxWidth),

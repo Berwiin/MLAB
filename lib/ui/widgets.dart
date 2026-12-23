@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import 'desk.dart';
 import 'lang.dart';
 import '../engine/palettes.dart';
 import 'style.dart';
@@ -21,6 +22,29 @@ class LSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = value < min ? min : (value > max ? max : value);
+    if (deskUi) {
+      // pocitac: nazev a hodnota nad posuvnikem, hodnotu jde i napsat
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+            _ValueBox(v, min, max, decimals, onChanged),
+          ]),
+          SizedBox(
+            height: 26,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackShape: const _FullTrack(),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 13),
+              ),
+              child: Slider(value: v, min: min, max: max, divisions: divisions, onChanged: onChanged),
+            ),
+          ),
+        ]),
+      );
+    }
     return Row(
       children: [
         SizedBox(width: 108, child: Text(label, style: const TextStyle(fontSize: 13))),
@@ -34,6 +58,103 @@ class LSlider extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: St.t54)),
         ),
       ],
+    );
+  }
+}
+
+/// Draha posuvniku pres celou sirku, aby licovala s textem nad ni.
+class _FullTrack extends RoundedRectSliderTrackShape {
+  const _FullTrack();
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final h = sliderTheme.trackHeight ?? 3;
+    return Rect.fromLTWH(offset.dx + 7, offset.dy + (parentBox.size.height - h) / 2, parentBox.size.width - 14, h);
+  }
+}
+
+/// Hodnota posuvniku na pocitaci: kliknutim jde prepsat, Enter potvrdi.
+class _ValueBox extends StatefulWidget {
+  final double value;
+  final double min;
+  final double max;
+  final int decimals;
+  final ValueChanged<double> onChanged;
+  const _ValueBox(this.value, this.min, this.max, this.decimals, this.onChanged);
+
+  @override
+  State<_ValueBox> createState() => _ValueBoxState();
+}
+
+class _ValueBoxState extends State<_ValueBox> {
+  final _c = TextEditingController();
+  final _f = FocusNode();
+  bool _edit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _f.addListener(() {
+      if (!_f.hasFocus && _edit) _done();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _f.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    _c.text = widget.value.toStringAsFixed(widget.decimals);
+    _c.selection = TextSelection(baseOffset: 0, extentOffset: _c.text.length);
+    setState(() => _edit = true);
+    _f.requestFocus();
+  }
+
+  void _done() {
+    final n = double.tryParse(_c.text.trim().replaceAll(',', '.'));
+    setState(() => _edit = false);
+    if (n != null) widget.onChanged(n.clamp(widget.min, widget.max).toDouble());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = TextStyle(fontSize: 12, color: _edit ? St.text : St.t70);
+    return MouseRegion(
+      cursor: SystemMouseCursors.text,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _edit ? null : _start,
+        child: Container(
+          width: 52,
+          height: 22,
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: St.card,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: _edit ? (St.light ? St.text : St.accent) : St.t10),
+          ),
+          child: _edit
+              ? TextField(
+                  controller: _c,
+                  focusNode: _f,
+                  style: st,
+                  textAlign: TextAlign.end,
+                  decoration: const InputDecoration.collapsed(hintText: ''),
+                  onSubmitted: (_) => _f.unfocus(),
+                )
+              : Text(widget.value.toStringAsFixed(widget.decimals), maxLines: 1, style: st),
+        ),
+      ),
     );
   }
 }

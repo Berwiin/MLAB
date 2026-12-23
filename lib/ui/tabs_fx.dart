@@ -167,10 +167,15 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
               controller: controller,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
+                if (deskUi)
+                  Text('${index + 1}. ${tr(def.name)}',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 Row(children: [
                   Expanded(
-                    child: Text('${index + 1}. ${tr(def.name)}',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    child: deskUi
+                        ? const SizedBox()
+                        : Text('${index + 1}. ${tr(def.name)}',
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   ),
                   Switch(
                     value: it.on,
@@ -301,8 +306,13 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                 Text('Vlnka u parametru zapne modulátor: hodnota se v animaci sama mění.',
                     style: TextStyle(fontSize: 11, color: St.t38)),
                 for (final s in def.params)
-                  if (s.key == 'dir') _DirRow(m: m, index: index),
-                for (final s in def.params) _ParamRow(m: m, index: index, spec: s),
+                  if (s.key != 'dir') _ParamRow(m: m, index: index, spec: s),
+                for (final s in def.params)
+                  if (s.key == 'dir') ...[
+                    const SectionLabel('Otočení efektu'),
+                    _DirRow(m: m, index: index),
+                    _ParamRow(m: m, index: index, spec: s),
+                  ],
               ],
             ),
         );
@@ -698,5 +708,5 @@ class _DirPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DirPainter o) => o.deg != deg || true;
+  bool shouldRepaint(_DirPainter o) => true;
 }

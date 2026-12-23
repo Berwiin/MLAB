@@ -1631,8 +1631,17 @@ class EditorModel extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool _gone = false;
+
+  /// Vykresleni na pozadi muze dobehnout az po zavreni.
+  @override
+  void notifyListeners() {
+    if (!_gone) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _gone = true;
     _token++;
     _thumbToken++;
     _scrubTimer?.cancel();
