@@ -253,7 +253,7 @@ Uint8List _lumaMap(Frame f, int soft) {
 void fxNeon(Frame f, FxCtx c, P p) {
   final w = f.w, h = f.h, px = f.rgba;
   final kind = p['variant']!.round();
-  final gain = (p['amount']! * 14 + 2) * 16;
+  final gain = ((p['amount']! * 14 + 2) * 16).round();
   final s = max(1, (1.4 * c.u).round());
   final l = _lumaMap(f, s);
   const fixed = [
@@ -300,7 +300,7 @@ void fxNeon(Frame f, FxCtx c, P p) {
 void fxSketch(Frame f, FxCtx c, P p) {
   final w = f.w, h = f.h, px = f.rgba;
   final kind = p['variant']!.round();
-  final gain = (p['amount']! * 10 + 2) * 16;
+  final gain = ((p['amount']! * 10 + 2) * 16).round();
   final s = max(1, (1.2 * c.u).round());
   final l = _lumaMap(f, s);
   final rng = Rng(c.seed * 41 + 3);
@@ -395,7 +395,7 @@ void fxAnaglyph(Frame f, FxCtx c, P p) {
   for (var y = 0; y < h; y++) {
     final row = y * w;
     for (var x = 0; x < w; x++) {
-      final a = (row + max(0, x - d)) * 4, b = (row + min(w - 1, x + d)) * 4, i = (row + x) * 4;
+      final a = (row + max<int>(0, x - d)) * 4, b = (row + min<int>(w - 1, x + d)) * 4, i = (row + x) * 4;
       px[i] = src[a];
       px[i + 1] = src[(green ? a : b) + 1];
       px[i + 2] = src[b + 2];
