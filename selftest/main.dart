@@ -550,8 +550,9 @@ Future<void> _run() async {
       await shot('30_fotak_neni');
       final f = c.fail!;
       _nav.currentState!.pop();
-      // simulator iPhonu fotak nema
-      check(Platform.isIOS && f.code == 'none', 'fotak: ${f.code} $f');
+      // simulator iPhonu a emulator Androidu 9 fotak nemaji
+      final android9 = Platform.isAndroid && RegExp(r'(^| )9(\.|;| )').hasMatch('${Platform.operatingSystemVersion} ');
+      check((Platform.isIOS || android9 || Platform.operatingSystemVersion.contains('PSR1')) && f.code == 'none', 'fotak: ${f.code} $f, ${Platform.operatingSystemVersion}');
       return 'bez fotaku: $f';
     }
     final raw = '${c.view.live!.width}x${c.view.live!.height}';

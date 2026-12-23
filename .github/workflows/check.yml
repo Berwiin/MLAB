@@ -90,7 +90,8 @@ jobs:
           profile: ${{ matrix.api < 28 && 'Nexus 5X' || 'pixel_6' }}
           ram-size: ${{ matrix.api < 28 && '2048M' || '4096M' }}
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          # emulator Androidu 9 s kamerou sam spadne (Unknown format 0x18), tam se zkousi zbytek
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back ${{ matrix.api == 28 && 'none' || 'emulated' }} -camera-front ${{ matrix.api == 28 && 'none' || 'emulated' }}
           script: bash selftest/run_android.sh
       - if: always()
         name: Vysledky do vetve check-android
