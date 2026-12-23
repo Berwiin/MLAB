@@ -55,7 +55,7 @@ Na iPhonu a Androidu běží všechny nástroje rovnou v hledáčku: libovolný 
 
 <p align="center"><img src="docs/img/rotate.webp" width="860" alt="Posun pruhů a pixel sort se otáčejí dokola"></p>
 
-17 směrových efektů jde otočit do libovolného úhlu: shora dolů, zdola nahoru, do stran i šikmo. Efektů je celkem 52, každý má vlastní masku, sílu a modulátory, které s ním hýbou v čase.
+17 směrových efektů jde otočit do libovolného úhlu: shora dolů, zdola nahoru, do stran i šikmo. Efektů je celkem 61, každý má vlastní masku, sílu a modulátory, které s ním hýbou v čase.
 
 ## Střih videa
 
