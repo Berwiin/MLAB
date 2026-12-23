@@ -1,6 +1,6 @@
 name: Build MLAB
 
-# Verze se postavi po pushnuti tagu v* (napriklad v9.0.0) a objevi se v Releases.
+# Verze se postavi po pushnuti tagu v* (napriklad v1.0.0) a objevi se v Releases.
 # Rucne spusteny build (zalozka Actions, Run workflow) taky vyda verzi podle pubspec.yaml.
 on:
   push:
@@ -117,6 +117,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: MLAB ${{ steps.ver.outputs.tag }}
           files: dist/*
+          make_latest: true
           body: |
             MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. Česky i anglicky / in Czech and English.
 
@@ -127,6 +128,8 @@ jobs:
             | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
             | MLAB-Windows.zip | Windows 10, 11 |
 
-            Z Androidu verzi 9.1.1 a starší nejdřív odinstaluj, od 9.2.0 jdou nové verze instalovat přes starou. / Uninstall 9.1.1 or older from Android first.
+            Číslování začíná znovu od 1.0.0, předchozí verze byly 9.x. / Version numbers start again at 1.0.0, earlier builds were 9.x.
+
+            Na Androidu jde nainstalovat přes 9.2.0 a novější. Verzi 9.1.1 a starší nejdřív odinstaluj. / On Android it installs over 9.2.0 and newer. Uninstall 9.1.1 or older first.
 
             [Podpoř projekt na Ko-fi / Support MLAB on Ko-fi](https://ko-fi.com/martinfilip)

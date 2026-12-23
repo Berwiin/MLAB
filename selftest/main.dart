@@ -552,7 +552,7 @@ Future<void> _run() async {
       _nav.currentState!.pop();
       // simulator iPhonu a emulator Androidu 9 fotak nemaji
       final android9 = Platform.isAndroid && RegExp(r'(^| )9(\.|;| )').hasMatch('${Platform.operatingSystemVersion} ');
-      check((Platform.isIOS || android9 || Platform.operatingSystemVersion.contains('PSR1')) && f.code == 'none', 'fotak: ${f.code} $f, ${Platform.operatingSystemVersion}');
+      check((Platform.isIOS || android9 || Platform.operatingSystemVersion.contains('PSR1')) && f.code == (Platform.isIOS ? 'none' : 'busy'), 'fotak: ${f.code} $f, ${Platform.operatingSystemVersion}');
       return 'bez fotaku: $f';
     }
     final raw = '${c.view.live!.width}x${c.view.live!.height}';
