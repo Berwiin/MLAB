@@ -29,10 +29,22 @@ class Decoder {
     boolean hdr;
     private boolean known; // vystupni format uz dekoder oznamil
 
-    private int cur = -1;
-    private long curUs = -1;
-    private int next = -1;
-    private long nextUs = -1;
+    /** Snimek zkopirovany z dekoderu. Bufery dekoderu se nikdy nedrzi: ma jich malo a bez volneho by se zasekl. */
+    private static class Raw {
+        long us;
+        final byte[][] data = new byte[3][];
+        final int[] row = new int[3];
+        final int[] step = new int[3];
+        Rect crop;
+        int format;
+    }
+
+    private static final long KEEP_US = 120000; // starsi snimky se pri doskakovani jen preskoci, kopie stoji cas
+
+    private Raw cur; // posledni snimek s casem <= pozadovany
+    private Raw ahead; // prvni snimek po nem
+    private Raw spare;
+    private int out = -1;
     private boolean inputDone;
     private boolean outputDone;
     private boolean bt601;
@@ -95,14 +107,13 @@ class Decoder {
     private void seek(long us) {
         extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
         codec.flush();
-        cur = next = -1;
-        curUs = nextUs = -1;
+        cur = ahead = null;
         inputDone = outputDone = false;
     }
 
-    /** Dalsi dekodovany snimek do next, false na konci videa. */
+    /** Dalsi dekodovany snimek do out a info, false na konci videa. */
     private boolean pull() throws IOException {
-        long limit = SystemClock.elapsedRealtime() + 6000;
+        long limit = SystemClock.elapsedRealtime() + 4000;
         while (!outputDone) {
             if (SystemClock.elapsedRealtime() > limit) throw new IOException("Dekodér neodpovídá");
             if (!inputDone) {
@@ -119,7 +130,7 @@ class Decoder {
                     }
                 }
             }
-            int out = codec.dequeueOutputBuffer(info, 5000);
+            out = codec.dequeueOutputBuffer(info, 5000);
             if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 MediaFormat f = codec.getOutputFormat();
                 if (f.containsKey(MediaFormat.KEY_COLOR_STANDARD)) readColor(f);
@@ -127,11 +138,7 @@ class Decoder {
                 if (hdr && get(f, MediaFormat.KEY_COLOR_TRANSFER, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) hdr = false;
             } else if (out >= 0) {
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true;
-                if (info.size > 0) {
-                    next = out;
-                    nextUs = info.presentationTimeUs;
-                    return true;
-                }
+                if (info.size > 0) return true;
                 codec.releaseOutputBuffer(out, false);
             }
         }
@@ -145,34 +152,75 @@ class Decoder {
 
     /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). Null = zustalo HDR. */
     byte[] frame(long us, int w, int h) throws IOException {
-        if (cur < 0 || us < curUs || us > curUs + 1500000) seek(us);
-        while (true) {
-            if (next < 0 && !pull()) break;
-            if (cur >= 0 && nextUs > us) break;
-            if (cur >= 0) codec.releaseOutputBuffer(cur, false);
-            cur = next;
-            curUs = nextUs;
-            next = -1;
-            if (curUs > us) break; // pred prvnim snimkem
+        long at = cur != null ? cur.us : (ahead != null ? ahead.us : Long.MAX_VALUE);
+        if (us < at || us > at + 1500000) seek(us);
+        if (!advance(us, false)) {
+            // mezera mezi snimky delsi nez KEEP_US: znovu a nic nepreskakovat
+            seek(us);
+            advance(us, true);
         }
-        if (cur < 0) throw new IOException("Snímek z videa se nepodařilo načíst");
+        Raw r = cur != null ? cur : ahead; // pred prvnim snimkem se ukaze prvni
+        if (r == null) throw new IOException("Snímek z videa se nepodařilo načíst");
         if (hdr) {
             known = true;
             return null;
         }
-        Image img = codec.getOutputImage(cur);
+        return convert(r, w, h);
+    }
+
+    /** Dojede na snimek platny v case us. False, kdyz preskocil i ten spravny. */
+    private boolean advance(long us, boolean keepAll) throws IOException {
+        boolean skipped = false;
+        while (true) {
+            if (ahead != null) {
+                if (ahead.us > us) break;
+                if (cur != null) spare = cur;
+                cur = ahead;
+                ahead = null;
+                skipped = false;
+            }
+            if (!pull()) break;
+            long t = info.presentationTimeUs;
+            try {
+                if (t <= us && !keepAll && us - t > KEEP_US) {
+                    if (cur != null) spare = cur;
+                    cur = null;
+                    skipped = true;
+                } else {
+                    ahead = copy(t);
+                }
+            } finally {
+                codec.releaseOutputBuffer(out, false);
+            }
+        }
+        return cur != null || !skipped;
+    }
+
+    private Raw copy(long us) throws IOException {
+        Image img = codec.getOutputImage(out);
         if (img == null) throw new IOException("Snímek z videa se nepodařilo načíst");
         try {
-            return convert(img, w, h);
+            Raw r = spare != null ? spare : new Raw();
+            spare = null;
+            r.us = us;
+            r.crop = img.getCropRect();
+            r.format = img.getFormat();
+            Image.Plane[] p = img.getPlanes();
+            for (int i = 0; i < 3; i++) {
+                r.data[i] = bytes(p[i].getBuffer(), r.data[i]);
+                r.row[i] = p[i].getRowStride();
+                r.step[i] = p[i].getPixelStride();
+            }
+            return r;
         } finally {
             img.close();
         }
     }
 
-    private static byte[] bytes(ByteBuffer b) {
+    private static byte[] bytes(ByteBuffer b, byte[] old) {
         ByteBuffer d = b.duplicate();
         d.rewind();
-        byte[] a = new byte[d.remaining()];
+        byte[] a = old != null && old.length == d.remaining() ? old : new byte[d.remaining()];
         d.get(a);
         return a;
     }
@@ -181,15 +229,14 @@ class Decoder {
         return (byte) (v <= 0 ? 0 : (v >= 255 ? 255 : (int) (v + 0.5f)));
     }
 
-    private byte[] convert(Image img, int outW, int outH) {
-        Rect crop = img.getCropRect();
+    private byte[] convert(Raw r, int outW, int outH) {
+        Rect crop = r.crop;
         int sw = crop.width() > 0 ? Math.min(crop.width(), width) : width;
         int sh = crop.height() > 0 ? Math.min(crop.height(), height) : height;
-        Image.Plane[] p = img.getPlanes();
-        byte[] yy = bytes(p[0].getBuffer()), uu = bytes(p[1].getBuffer()), vv = bytes(p[2].getBuffer());
-        int yr = p[0].getRowStride(), ur = p[1].getRowStride(), vr = p[2].getRowStride();
-        int yp = p[0].getPixelStride(), up = p[1].getPixelStride(), vp = p[2].getPixelStride();
-        int hi = img.getFormat() == P010 ? 1 : 0; // 10 bitu: staci horni bajt
+        byte[] yy = r.data[0], uu = r.data[1], vv = r.data[2];
+        int yr = r.row[0], ur = r.row[1], vr = r.row[2];
+        int yp = r.step[0], up = r.step[1], vp = r.step[2];
+        int hi = r.format == P010 ? 1 : 0; // 10 bitu: staci horni bajt
         boolean swap = rotation == 90 || rotation == 270;
         int dw = swap ? sh : sw, dh = swap ? sw : sh;
         double kx = dw / (double) outW, ky = dh / (double) outH;
@@ -203,7 +250,7 @@ class Decoder {
             gv = -0.714136f;
             bu = 1.772f;
         }
-        byte[] out = new byte[outW * outH * 4];
+        byte[] rgba = new byte[outW * outH * 4];
         int o = 0;
         for (int y = 0; y < outH; y++) {
             for (int x = 0; x < outW; x++) {
@@ -238,14 +285,14 @@ class Decoder {
                     }
                 }
                 float l = (a * inv - yo) * ys, u = (b * inv - 128) * cs, v = (c * inv - 128) * cs;
-                out[o] = clamp(l + rv * v);
-                out[o + 1] = clamp(l + gu * u + gv * v);
-                out[o + 2] = clamp(l + bu * u);
-                out[o + 3] = (byte) 255;
+                rgba[o] = clamp(l + rv * v);
+                rgba[o + 1] = clamp(l + gu * u + gv * v);
+                rgba[o + 2] = clamp(l + bu * u);
+                rgba[o + 3] = (byte) 255;
                 o += 4;
             }
         }
-        return out;
+        return rgba;
     }
 
     void release() {

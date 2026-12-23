@@ -1,16 +1,22 @@
 #!/bin/bash
+# Spusti test v emulatoru a stahne vysledky. Kazdy prikaz ma limit, stary Android obcas neodpovi.
 mkdir -p out
-adb install -r MLAB.apk || exit 1
-adb logcat -c
-adb shell monkey -p cz.m.lab -c android.intent.category.LAUNCHER 1 >/dev/null
+A() { timeout 60 adb "$@"; }
+A root; sleep 3; A wait-for-device # Android 11 jinak slozku aplikace neukaze
+timeout 300 adb install -r MLAB.apk || exit 1
+A logcat -c
+A shell monkey -p cz.m.lab -c android.intent.category.LAUNCHER 1 >/dev/null
 D=/sdcard/Android/data/cz.m.lab/files/selftest
-for i in $(seq 1 200); do
+for i in $(seq 1 180); do
   sleep 5
-  adb shell cat $D/report.json 2>/dev/null | grep -q '"done":true' && break
-  [ $i -gt 6 ] && ! adb shell pidof cz.m.lab >/dev/null && { echo "APLIKACE SPADLA"; break; }
+  A logcat -d -s flutter > out/run.txt 2>/dev/null
+  grep -q "SELFTEST DONE" out/run.txt && break
+  [ $((i % 12)) = 0 ] && { echo "[$((i * 5)) s] $(grep SELFTEST out/run.txt | tail -1 | cut -c1-160)"; }
+  [ $i -gt 8 ] && [ -z "$(A shell 'ps -A 2>/dev/null || ps' | grep cz.m.lab)" ] && { echo "APLIKACE SPADLA"; break; }
 done
-adb exec-out screencap -p > out/screen.png
-adb pull $D/. out/ >/dev/null
-adb logcat -d > out/logcat.txt
-grep -E "FATAL|AndroidRuntime|F DEBUG|SELFTEST|flutter " out/logcat.txt | tail -60
+timeout 60 adb exec-out screencap -p > out/screen.png
+timeout 120 adb pull $D/. out/ >/dev/null || timeout 120 adb pull /data/media/0/Android/data/cz.m.lab/files/selftest/. out/ >/dev/null
+timeout 120 adb logcat -d > out/logcat.txt
+echo "--- zaznam"
+grep -E "FATAL|AndroidRuntime|F DEBUG|flutter |W MLAB|E MLAB" out/logcat.txt | cut -c1-300 | tail -90
 python3 selftest/report.py

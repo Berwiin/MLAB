@@ -394,6 +394,26 @@ Future<void> _run() async {
     await _wait(400);
     return null;
   });
+  if (!Platform.isMacOS) {
+    // na macOS v CI by cekalo na potvrzeni pristupu k Fotkam
+    await step('ulozit do galerie', () async {
+      await Gal.putImage(pngFile!.path);
+      if (mp4 != null) await Gal.putVideo(mp4!.path);
+      return null;
+    }, timeout: 40);
+  }
+  _nav.currentState!.popUntil((r) => r.isFirst);
+  await step('historie', () async {
+    await m.closeSource();
+    check(m.history.isNotEmpty, 'historie je prazdna');
+    final v = m.history.firstWhere((e) => e.isVideo);
+    await m.openHistory(v);
+    await settle(m);
+    check(m.clips.length == 3, 'strih se z historie nenacetl: ${m.clips.length}');
+    await m.closeSource();
+    return '${m.history.length} polozek';
+  });
+
   await step('export MP4 1080 na vysku', () async {
     m.activeTool = 3;
     await m.loadVideo(await assetFile('screen.mp4'));
@@ -414,25 +434,6 @@ Future<void> _run() async {
     }
     return '${v.w}x${v.h}, ${v.durationMs} ms, ${res.join(' ')}, ${(45000 / ms).toStringAsFixed(1)} snimku za sekundu';
   }, timeout: 180);
-  if (!Platform.isMacOS) {
-    // na macOS v CI by cekalo na potvrzeni pristupu k Fotkam
-    await step('ulozit do galerie', () async {
-      await Gal.putImage(pngFile!.path);
-      if (mp4 != null) await Gal.putVideo(mp4!.path);
-      return null;
-    }, timeout: 40);
-  }
-  _nav.currentState!.popUntil((r) => r.isFirst);
-  await step('historie', () async {
-    await m.closeSource();
-    check(m.history.isNotEmpty, 'historie je prazdna');
-    final v = m.history.firstWhere((e) => e.isVideo);
-    await m.openHistory(v);
-    await settle(m);
-    check(m.clips.length == 3, 'strih se z historie nenacetl: ${m.clips.length}');
-    await m.closeSource();
-    return '${m.history.length} polozek';
-  });
 
   await _write(true);
   debugPrint('SELFTEST DONE');

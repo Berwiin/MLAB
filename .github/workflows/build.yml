@@ -56,7 +56,8 @@ jobs:
           name: MLAB-Android
           path: MLAB.apk
 
-  ios:
+  # iOS i macOS na jednom Macu: volnych Macu ma GitHub malo a dve ulohy cekaly dvakrat
+  apple:
     needs: test
     runs-on: macos-15
     steps:
@@ -66,25 +67,13 @@ jobs:
           channel: stable
           cache: true
       - run: bash ci/ios.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MLAB-iOS
-          path: MLAB.ipa
-
-  macos:
-    needs: test
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
       - run: bash ci/macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: MLAB-macOS
-          path: MLAB-macOS.dmg
+          name: MLAB-Apple
+          path: |
+            MLAB.ipa
+            MLAB-macOS.dmg
 
   windows:
     needs: test
@@ -106,7 +95,7 @@ jobs:
 
   # vydani po tagu v*, nebo po rucnim spusteni (tag v<verze z pubspec.yaml> vytvori samo)
   release:
-    needs: [android, ios, macos, windows]
+    needs: [android, apple, windows]
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -138,4 +127,6 @@ jobs:
             | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
             | MLAB-Windows.zip | Windows 10, 11 |
 
-            Z Androidu verzi 9.1.1 a starší nejdřív odinstaluj, od 9.2.0 jdou nové verze instalovat přes starou.
+            Z Androidu verzi 9.1.1 a starší nejdřív odinstaluj, od 9.2.0 jdou nové verze instalovat přes starou. / Uninstall 9.1.1 or older from Android first.
+
+            [Podpoř projekt na Ko-fi / Support MLAB on Ko-fi](https://ko-fi.com/martinfilip)
