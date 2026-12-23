@@ -30,31 +30,46 @@ class _Noise1 {
 void fxFilmGrain(Frame f, FxCtx c, P p) {
   final amt = p['amount']! * 110;
   final sz = max(1.0, p['size']! * c.u);
-  final color = p['color']! > 0.5;
+  final ch = p['color']! > 0.5 ? 3 : 1;
   final gw = (f.w / sz).ceil() + 2, gh = (f.h / sz).ceil() + 2;
-  final ch = color ? 3 : 1;
+  final px = f.rgba;
   final rng = Rng(c.seed * 7919 + 101);
-  final n = Float32List(gw * gh * ch);
+  // sum -1..1 jako cela cisla (4096 = 1), stejne tak sila podle jasu
+  final n = Int32List(gw * gh * ch);
   for (var i = 0; i < n.length; i++) {
-    n[i] = (rng.next() + rng.next() - 1);
+    n[i] = ((rng.nextInt() + rng.nextInt()) >> 20) - 4096;
   }
+  final power = table256((v) => (0.35 + 2.6 * v / 255 * (1 - v / 255)) * amt * 256);
+  final x0 = Int32List(f.w), tx = Int32List(f.w);
+  for (var x = 0; x < f.w; x++) {
+    final fx = x / sz;
+    x0[x] = fx.floor() * ch;
+    tx[x] = ((fx - fx.floor()) * 256).toInt();
+  }
+  final row = Int32List(gw * ch);
+  var i = 0;
   for (var y = 0; y < f.h; y++) {
     final fy = y / sz;
-    final y0 = fy.floor();
-    final ty = fy - y0;
+    final p0 = fy.floor() * gw * ch, p1 = p0 + gw * ch;
+    final ty = ((fy - fy.floor()) * 256).toInt(), uy = 256 - ty;
+    for (var j = 0; j < row.length; j++) {
+      row[j] = n[p0 + j] * uy + n[p1 + j] * ty;
+    }
     for (var x = 0; x < f.w; x++) {
-      final fx = x / sz;
-      final x0 = fx.floor();
-      final tx = fx - x0;
-      final i = (y * f.w + x) * 4;
-      final l = luma(f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]) / 255;
-      final k = (0.35 + 2.6 * l * (1 - l)) * amt;
-      for (var cc = 0; cc < 3; cc++) {
-        final o = color ? cc : 0;
-        final a = n[(y0 * gw + x0) * ch + o] * (1 - tx) + n[(y0 * gw + x0 + 1) * ch + o] * tx;
-        final b = n[((y0 + 1) * gw + x0) * ch + o] * (1 - tx) + n[((y0 + 1) * gw + x0 + 1) * ch + o] * tx;
-        f.rgba[i + cc] = clamp255(f.rgba[i + cc] + (a * (1 - ty) + b * ty) * k);
+      final q = x0[x], t = tx[x], u = 256 - t;
+      final k = power[luma8(px[i], px[i + 1], px[i + 2])];
+      if (ch == 1) {
+        final d = (((row[q] * u + row[q + 1] * t) >> 16) * k) >> 20;
+        px[i] = clampInt(px[i] + d, 0, 255);
+        px[i + 1] = clampInt(px[i + 1] + d, 0, 255);
+        px[i + 2] = clampInt(px[i + 2] + d, 0, 255);
+      } else {
+        for (var cc = 0; cc < 3; cc++) {
+          final d = (((row[q + cc] * u + row[q + cc + 3] * t) >> 16) * k) >> 20;
+          px[i + cc] = clampInt(px[i + cc] + d, 0, 255);
+        }
       }
+      i += 4;
     }
   }
 }
@@ -63,23 +78,26 @@ void fxFilmGrain(Frame f, FxCtx c, P p) {
 void fxBloom(Frame f, FxCtx c, P p) {
   final thr = p['thr']!, inten = p['intensity']!;
   final r = max(1, (p['radius']! * c.u).round());
-  final bright = Uint8List(f.rgba.length);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    final l = luma(f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]) / 255;
-    var w = (l - thr) / max(0.01, 1 - thr);
+  final px = f.rgba;
+  final weight = table256((v) {
+    var w = (v / 255 - thr) / max(0.01, 1 - thr);
     w = w < 0 ? 0 : (w > 1 ? 1 : w);
-    w = w * w * (3 - 2 * w);
-    bright[i] = (f.rgba[i] * w).round();
-    bright[i + 1] = (f.rgba[i + 1] * w).round();
-    bright[i + 2] = (f.rgba[i + 2] * w).round();
+    return w * w * (3 - 2 * w) * 4096;
+  });
+  final bright = Uint8List(px.length);
+  for (var i = 0; i < px.length; i += 4) {
+    final w = weight[luma8(px[i], px[i + 1], px[i + 2])];
+    bright[i] = (px[i] * w) >> 12;
+    bright[i + 1] = (px[i + 1] * w) >> 12;
+    bright[i + 2] = (px[i + 2] * w) >> 12;
     bright[i + 3] = 255;
   }
   final bl = boxBlur(bright, f.w, f.h, r, passes: 3);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    for (var cc = 0; cc < 3; cc++) {
-      final a = f.rgba[i + cc] / 255, b = min(1.0, bl[i + cc] / 255 * inten);
-      f.rgba[i + cc] = clamp255((1 - (1 - a) * (1 - b)) * 255);
-    }
+  final keep = table256((v) => (1 - min(1.0, v / 255 * inten)) * 4096);
+  for (var i = 0; i < px.length; i += 4) {
+    px[i] = 255 - (((255 - px[i]) * keep[bl[i]] + 2048) >> 12);
+    px[i + 1] = 255 - (((255 - px[i + 1]) * keep[bl[i + 1]] + 2048) >> 12);
+    px[i + 2] = 255 - (((255 - px[i + 2]) * keep[bl[i + 2]] + 2048) >> 12);
   }
 }
 
@@ -88,13 +106,14 @@ void fxClarity(Frame f, FxCtx c, P p) {
   final amt = p['amount']!;
   if (amt.abs() < 0.01) return;
   final r = max(2, (18 * c.u).round());
-  final bl = boxBlur(f.rgba, f.w, f.h, r, passes: 2);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    final l = luma(f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]) / 255;
-    final k = amt * 1.4 * (0.3 + 2.8 * l * (1 - l));
-    for (var cc = 0; cc < 3; cc++) {
-      f.rgba[i + cc] = clamp255(f.rgba[i + cc] + (f.rgba[i + cc] - bl[i + cc]) * k);
-    }
+  final px = f.rgba;
+  final bl = boxBlur(px, f.w, f.h, r, passes: 2);
+  final power = table256((v) => amt * 1.4 * (0.3 + 2.8 * v / 255 * (1 - v / 255)) * 4096);
+  for (var i = 0; i < px.length; i += 4) {
+    final k = power[luma8(px[i], px[i + 1], px[i + 2])];
+    px[i] = clampInt(px[i] + (((px[i] - bl[i]) * k) >> 12), 0, 255);
+    px[i + 1] = clampInt(px[i + 1] + (((px[i + 1] - bl[i + 1]) * k) >> 12), 0, 255);
+    px[i + 2] = clampInt(px[i + 2] + (((px[i + 2] - bl[i + 2]) * k) >> 12), 0, 255);
   }
 }
 

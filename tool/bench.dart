@@ -16,12 +16,12 @@ void main(List<String> a) {
   final out = Directory(a[1])..createSync(recursive: true);
   final big = a.length > 2;
 
-  void run(String name, Params p, {int outW = 1080}) {
+  void run(String name, Params p, {int outW = 1080, bool video = false}) {
     var best = 1 << 30;
     late Frame f;
     for (var k = 0; k < (big ? 3 : 2); k++) {
       final sw = Stopwatch()..start();
-      f = renderFrame(RenderJob(src, 1080, 1920, p, outW, index: 7, time: 0.7, phase: 0.3));
+      f = renderFrame(RenderJob(src, 1080, 1920, p, outW, index: 7, time: 0.7, phase: 0.3, video: video));
       final t = sw.elapsedMicroseconds;
       if (t < best) best = t;
     }
@@ -51,6 +51,15 @@ void main(List<String> a) {
   run('martin', martin());
   run('martin540', martin(), outW: 540);
   run('martin360', martin(), outW: 360);
+  run('v_vzhled', film()..look = 0, video: true);
+  run('v_martin', martin(), video: true);
+  run('v_martin540', martin(), outW: 540, video: true);
+  run('v_martin360', martin(), outW: 360, video: true);
+  for (var i = 0; i < looksFor(2).length; i++) {
+    if (i % 3 != 0) continue;
+    run('look2_$i', Params(tool: 2, pixelSize: 1)..look = i);
+    run('v_look2_$i', Params(tool: 2, pixelSize: 1)..look = i, video: true);
+  }
   for (final d in kFx) {
     run('fx_${d.id}', film()..fx = [fxWith(d.id, {}, move: true)]);
   }

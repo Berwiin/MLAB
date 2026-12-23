@@ -49,27 +49,46 @@ void fxMirror(Frame f, FxCtx c, P p) {
 
 void fxMotionBlur(Frame f, FxCtx c, P p) {
   final w = f.w, h = f.h;
-  final src = Uint8List.fromList(f.rgba);
+  final px = f.rgba;
+  final src = Uint8List.fromList(px);
   final len = max(1.0, p['length']! * c.u);
   final a = p['angle']! * pi / 180;
-  final dx = cos(a), dy = sin(a);
   final n = clampInt(len.round(), 2, 16);
+  // posuny jsou pro vsechny pixely stejne
+  final ox = Int32List(n), oy = Int32List(n), off = Int32List(n);
+  var mx = 0, my = 0;
+  for (var k = 0; k < n; k++) {
+    final t = (k / (n - 1) - 0.5) * len;
+    ox[k] = (cos(a) * t).round();
+    oy[k] = (sin(a) * t).round();
+    off[k] = (oy[k] * w + ox[k]) * 4;
+    mx = max(mx, ox[k].abs());
+    my = max(my, oy[k].abs());
+  }
+  final mul = (1 << 16) ~/ n + 1;
   for (var y = 0; y < h; y++) {
+    final inY = y >= my && y < h - my;
     for (var x = 0; x < w; x++) {
-      var r = 0, g = 0, b = 0;
-      for (var k = 0; k < n; k++) {
-        final t = (k / (n - 1) - 0.5) * len;
-        final sx = clampInt((x + dx * t).round(), 0, w - 1);
-        final sy = clampInt((y + dy * t).round(), 0, h - 1);
-        final j = (sy * w + sx) * 4;
-        r += src[j];
-        g += src[j + 1];
-        b += src[j + 2];
-      }
       final i = (y * w + x) * 4;
-      f.rgba[i] = r ~/ n;
-      f.rgba[i + 1] = g ~/ n;
-      f.rgba[i + 2] = b ~/ n;
+      var r = 0, g = 0, b = 0;
+      if (inY && x >= mx && x < w - mx) {
+        for (var k = 0; k < n; k++) {
+          final j = i + off[k];
+          r += src[j];
+          g += src[j + 1];
+          b += src[j + 2];
+        }
+      } else {
+        for (var k = 0; k < n; k++) {
+          final j = (clampInt(y + oy[k], 0, h - 1) * w + clampInt(x + ox[k], 0, w - 1)) * 4;
+          r += src[j];
+          g += src[j + 1];
+          b += src[j + 2];
+        }
+      }
+      px[i] = min255((r * mul) >> 16);
+      px[i + 1] = min255((g * mul) >> 16);
+      px[i + 2] = min255((b * mul) >> 16);
     }
   }
 }
@@ -112,24 +131,27 @@ void fxBlocks(Frame f, FxCtx c, P p) {
 
 void fxStatic(Frame f, FxCtx c, P p) {
   final w = f.w, h = f.h;
+  final px = f.rgba;
   final rng = Rng(c.seed * 7 + 3);
-  final amt = p['amount']!;
+  final snow = (p['amount']! * 0.5 * 4294967296).round();
   final lines = p['lines']!;
+  final keep = table256((v) => v * 0.3), noise = table256((v) => v * 0.7);
+  var i = 0;
   for (var y = 0; y < h; y++) {
-    final line = rng.next() < lines * 0.12 ? rng.next() * 150 : 0.0;
+    final line = rng.next() < lines * 0.12 ? (rng.next() * 150).round() : 0;
     for (var x = 0; x < w; x++) {
-      final i = (y * w + x) * 4;
-      if (rng.next() < amt * 0.5) {
-        final v = rng.range(256);
-        f.rgba[i] = (f.rgba[i] * 0.3 + v * 0.7).round();
-        f.rgba[i + 1] = (f.rgba[i + 1] * 0.3 + v * 0.7).round();
-        f.rgba[i + 2] = (f.rgba[i + 2] * 0.3 + v * 0.7).round();
+      if (rng.nextInt() < snow) {
+        final v = noise[rng.nextInt() & 255];
+        px[i] = min255(keep[px[i]] + v);
+        px[i + 1] = min255(keep[px[i + 1]] + v);
+        px[i + 2] = min255(keep[px[i + 2]] + v);
       }
       if (line > 0) {
-        f.rgba[i] = clamp255(f.rgba[i] + line);
-        f.rgba[i + 1] = clamp255(f.rgba[i + 1] + line);
-        f.rgba[i + 2] = clamp255(f.rgba[i + 2] + line);
+        px[i] = min255(px[i] + line);
+        px[i + 1] = min255(px[i + 1] + line);
+        px[i + 2] = min255(px[i + 2] + line);
       }
+      i += 4;
     }
   }
 }
@@ -137,9 +159,11 @@ void fxStatic(Frame f, FxCtx c, P p) {
 void fxHalation(Frame f, FxCtx c, P p) {
   final thr = p['thr']! * 255;
   final radius = max(1, (p['radius']! * c.u).round());
-  final bright = Uint8List(f.rgba.length);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    final l = clamp255(luma(f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]) - thr);
+  final px = f.rgba;
+  final cut = table256((v) => max(0.0, v - thr));
+  final bright = Uint8List(px.length);
+  for (var i = 0; i < px.length; i += 4) {
+    final l = cut[luma8(px[i], px[i + 1], px[i + 2])];
     bright[i] = l;
     bright[i + 1] = l;
     bright[i + 2] = l;
@@ -147,11 +171,13 @@ void fxHalation(Frame f, FxCtx c, P p) {
   }
   final blur = boxBlur(bright, f.w, f.h, radius, passes: 3);
   final k = p['intensity']! * 255 / max(1.0, 255 - thr);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    final v = blur[i] * k;
-    f.rgba[i] = clamp255(f.rgba[i] + v);
-    f.rgba[i + 1] = clamp255(f.rgba[i + 1] + v * 0.35);
-    f.rgba[i + 2] = clamp255(f.rgba[i + 2] + v * 0.15);
+  final ar = table256((v) => v * k), ag = table256((v) => v * k * 0.35), ab = table256((v) => v * k * 0.15);
+  for (var i = 0; i < px.length; i += 4) {
+    final v = blur[i];
+    if (v == 0) continue;
+    px[i] = min255(px[i] + ar[v]);
+    px[i + 1] = min255(px[i + 1] + ag[v]);
+    px[i + 2] = min255(px[i + 2] + ab[v]);
   }
 }
 
@@ -209,56 +235,52 @@ void fxDesaturate(Frame f, FxCtx c, P p) {
 }
 
 void fxZoomBlur(Frame f, FxCtx c, P p) {
-  final w = f.w, h = f.h;
-  final src = Uint8List.fromList(f.rgba);
-  final cx = p['x']! * w, cy = p['y']! * h;
-  final amt = p['amount']!;
   const n = 14;
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      var r = 0, g = 0, b = 0;
-      for (var k = 0; k < n; k++) {
-        final s = 1 - amt * k / (n - 1);
-        final sx = clampInt((cx + (x - cx) * s).round(), 0, w - 1);
-        final sy = clampInt((cy + (y - cy) * s).round(), 0, h - 1);
-        final j = (sy * w + sx) * 4;
-        r += src[j];
-        g += src[j + 1];
-        b += src[j + 2];
-      }
-      final i = (y * w + x) * 4;
-      f.rgba[i] = r ~/ n;
-      f.rgba[i + 1] = g ~/ n;
-      f.rgba[i + 2] = b ~/ n;
-    }
-  }
+  final amt = p['amount']!;
+  _sweep(f, p['x']! * f.w, p['y']! * f.h, [for (var k = 0; k < n; k++) 1 - amt * k / (n - 1)],
+      List<double>.filled(n, 0));
 }
 
 void fxSpinBlur(Frame f, FxCtx c, P p) {
-  final w = f.w, h = f.h;
-  final src = Uint8List.fromList(f.rgba);
-  final cx = p['x']! * w, cy = p['y']! * h;
-  final ang = p['angle']! * pi / 180;
   const n = 14;
-  final cs = List<double>.generate(n, (k) => cos(ang * (k / (n - 1) - 0.5)));
-  final sn = List<double>.generate(n, (k) => sin(ang * (k / (n - 1) - 0.5)));
+  final ang = p['angle']! * pi / 180;
+  _sweep(f, p['x']! * f.w, p['y']! * f.h, [for (var k = 0; k < n; k++) cos(ang * (k / (n - 1) - 0.5))],
+      [for (var k = 0; k < n; k++) sin(ang * (k / (n - 1) - 0.5))]);
+}
+
+/// Prumer nekolika zvetsenych (cs) a otocenych (sn) kopii kolem stredu, v celych cislech.
+void _sweep(Frame f, double cx, double cy, List<double> cs, List<double> sn) {
+  final w = f.w, h = f.h, n = cs.length;
+  final px = f.rgba;
+  final src = Uint8List.fromList(px);
+  final ax = Int32List(n), ay = Int32List(n), sx = Int32List(n), sy = Int32List(n);
+  for (var k = 0; k < n; k++) {
+    ax[k] = (cs[k] * 65536).round();
+    ay[k] = (sn[k] * 65536).round();
+  }
+  final mul = (1 << 16) ~/ n + 1;
+  var i = 0;
   for (var y = 0; y < h; y++) {
     final dy = y - cy;
+    for (var k = 0; k < n; k++) {
+      sx[k] = ((cx - cx * cs[k] - dy * sn[k] + 0.5) * 65536).round();
+      sy[k] = ((cy - cx * sn[k] + dy * cs[k] + 0.5) * 65536).round();
+    }
     for (var x = 0; x < w; x++) {
-      final dx = x - cx;
       var r = 0, g = 0, b = 0;
       for (var k = 0; k < n; k++) {
-        final sx = clampInt((cx + dx * cs[k] - dy * sn[k]).round(), 0, w - 1);
-        final sy = clampInt((cy + dx * sn[k] + dy * cs[k]).round(), 0, h - 1);
-        final j = (sy * w + sx) * 4;
+        final u = sx[k], v = sy[k];
+        sx[k] = u + ax[k];
+        sy[k] = v + ay[k];
+        final j = (clampInt(v >> 16, 0, h - 1) * w + clampInt(u >> 16, 0, w - 1)) * 4;
         r += src[j];
         g += src[j + 1];
         b += src[j + 2];
       }
-      final i = (y * w + x) * 4;
-      f.rgba[i] = r ~/ n;
-      f.rgba[i + 1] = g ~/ n;
-      f.rgba[i + 2] = b ~/ n;
+      px[i] = min255((r * mul) >> 16);
+      px[i + 1] = min255((g * mul) >> 16);
+      px[i + 2] = min255((b * mul) >> 16);
+      i += 4;
     }
   }
 }

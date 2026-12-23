@@ -406,8 +406,9 @@ class RenderJob {
   final double time; // sekundy
   final double phase; // 0..1 v ramci smycky
   final SceneExtras? extras; // maska objektu a vykresleny text
+  final bool video; // barvy pres tabulku: rychlejsi, pro pohyblivy obraz k nerozeznani
   const RenderJob(this.rgba, this.w, this.h, this.params, this.outW,
-      {this.index = 0, this.time = 0, this.phase = 0, this.extras});
+      {this.index = 0, this.time = 0, this.phase = 0, this.extras, this.video = false});
 }
 
 /// Bitmapa vrstvy (RGBA s primou alfou).
@@ -556,28 +557,54 @@ class SceneLayer {
 /// Prumerovani oblasti zdroje do mrizky dw x dh.
 Frame resizeBoxRegion(Frame s, double rx, double ry, double rw, double rh, int dw, int dh) {
   final out = Frame.blank(dw, dh);
+  final src = s.rgba, dst = out.rgba;
+  // stejna velikost: jen kopie
+  if (rw == dw && rh == dh && rx == rx.floorToDouble() && ry == ry.floorToDouble()) {
+    final ox = rx.toInt(), oy = ry.toInt();
+    if (ox >= 0 && oy >= 0 && ox + dw <= s.w && oy + dh <= s.h) {
+      for (var y = 0; y < dh; y++) {
+        dst.setRange(y * dw * 4, (y + 1) * dw * 4, src, ((y + oy) * s.w + ox) * 4);
+      }
+      for (var i = 3; i < dst.length; i += 4) {
+        dst[i] = 255;
+      }
+      return out;
+    }
+  }
+  final xa = Int32List(dw), xb = Int32List(dw);
+  for (var x = 0; x < dw; x++) {
+    xa[x] = clampInt((rx + x * rw / dw).floor(), 0, s.w - 1);
+    xb[x] = clampInt(max(xa[x] + 1, (rx + (x + 1) * rw / dw).floor()), xa[x] + 1, s.w);
+  }
+  var j = 0;
   for (var y = 0; y < dh; y++) {
     final y0 = clampInt((ry + y * rh / dh).floor(), 0, s.h - 1);
     final y1 = clampInt(max(y0 + 1, (ry + (y + 1) * rh / dh).floor()), y0 + 1, s.h);
     for (var x = 0; x < dw; x++) {
-      final x0 = clampInt((rx + x * rw / dw).floor(), 0, s.w - 1);
-      final x1 = clampInt(max(x0 + 1, (rx + (x + 1) * rw / dw).floor()), x0 + 1, s.w);
-      var r = 0, g = 0, b = 0;
-      for (var yy = y0; yy < y1; yy++) {
-        var i = (yy * s.w + x0) * 4;
-        for (var xx = x0; xx < x1; xx++) {
-          r += s.rgba[i];
-          g += s.rgba[i + 1];
-          b += s.rgba[i + 2];
-          i += 4;
-        }
-      }
+      final x0 = xa[x], x1 = xb[x];
       final n = (y1 - y0) * (x1 - x0);
-      final j = (y * dw + x) * 4;
-      out.rgba[j] = r ~/ n;
-      out.rgba[j + 1] = g ~/ n;
-      out.rgba[j + 2] = b ~/ n;
-      out.rgba[j + 3] = 255;
+      var i = (y0 * s.w + x0) * 4;
+      if (n == 1) {
+        dst[j] = src[i];
+        dst[j + 1] = src[i + 1];
+        dst[j + 2] = src[i + 2];
+      } else {
+        var r = 0, g = 0, b = 0;
+        for (var yy = y0; yy < y1; yy++) {
+          i = (yy * s.w + x0) * 4;
+          for (var xx = x0; xx < x1; xx++) {
+            r += src[i];
+            g += src[i + 1];
+            b += src[i + 2];
+            i += 4;
+          }
+        }
+        dst[j] = r ~/ n;
+        dst[j + 1] = g ~/ n;
+        dst[j + 2] = b ~/ n;
+      }
+      dst[j + 3] = 255;
+      j += 4;
     }
   }
   return out;
@@ -673,7 +700,140 @@ List<double> cropRect(int w, int h, Params p) {
   return [(w - cw) / 2 * (1 + px), (h - ch) / 2 * (1 + py), cw, ch];
 }
 
+/// Nic z uprav neni zapnute.
+bool _plain(Params p, double pulse, double hueDeg) =>
+    p.brightness == 0 &&
+    p.contrast == 0 &&
+    p.exposure == 0 &&
+    p.shadows == 0 &&
+    p.highlights == 0 &&
+    p.vibrance == 0 &&
+    p.saturation == 1 &&
+    (p.gamma - 1).abs() <= 0.01 &&
+    p.temp == 0 &&
+    p.tint == 0 &&
+    p.fade <= 0 &&
+    !p.invert &&
+    p.anim != 1 &&
+    pulse == 0 &&
+    (hueDeg % 360).abs() <= 0.01;
+
+/// Barevna kostka 33 x 33 x 33: vysledek vsech barevnych uprav predem spocitany.
+class _Cube {
+  static const n = 33;
+  final Uint8List t; // RGBA, b nejrychleji
+  const _Cube(this.t);
+
+  void apply(Frame f) {
+    final px = f.rgba;
+    // poloha v kostce pro kazdou hodnotu 0..255: uzel a zbytek 0..256
+    final node = Int32List(256), rest = Int32List(256);
+    for (var v = 0; v < 256; v++) {
+      final q = v * (n - 1) * 256 ~/ 255;
+      node[v] = min(n - 2, q >> 8);
+      rest[v] = q - (node[v] << 8);
+    }
+    const sr = n * n * 4, sg = n * 4, sb = 4;
+    var last = -1, lr = 0, lg = 0, lb = 0;
+    for (var i = 0; i < px.length; i += 4) {
+      final r = px[i], g = px[i + 1], b = px[i + 2];
+      final key = (r << 16) | (g << 8) | b;
+      if (key != last) {
+        last = key;
+        final fr = rest[r], fg = rest[g], fb = rest[b];
+        final o = node[r] * sr + node[g] * sg + node[b] * sb;
+        // ctyrsten: ctyri uzly misto osmi, seda zustane seda
+        int a, c, w1, w2, w3;
+        if (fr >= fg) {
+          if (fg >= fb) {
+            a = o + sr;
+            c = a + sg;
+            w1 = fr;
+            w2 = fg;
+            w3 = fb;
+          } else if (fr >= fb) {
+            a = o + sr;
+            c = a + sb;
+            w1 = fr;
+            w2 = fb;
+            w3 = fg;
+          } else {
+            a = o + sb;
+            c = a + sr;
+            w1 = fb;
+            w2 = fr;
+            w3 = fg;
+          }
+        } else if (fr >= fb) {
+          a = o + sg;
+          c = a + sr;
+          w1 = fg;
+          w2 = fr;
+          w3 = fb;
+        } else if (fg >= fb) {
+          a = o + sg;
+          c = a + sb;
+          w1 = fg;
+          w2 = fb;
+          w3 = fr;
+        } else {
+          a = o + sb;
+          c = a + sg;
+          w1 = fb;
+          w2 = fg;
+          w3 = fr;
+        }
+        final e = o + sr + sg + sb;
+        final k0 = 256 - w1, k1 = w1 - w2, k2 = w2 - w3;
+        lr = (t[o] * k0 + t[a] * k1 + t[c] * k2 + t[e] * w3 + 128) >> 8;
+        lg = (t[o + 1] * k0 + t[a + 1] * k1 + t[c + 1] * k2 + t[e + 1] * w3 + 128) >> 8;
+        lb = (t[o + 2] * k0 + t[a + 2] * k1 + t[c + 2] * k2 + t[e + 2] * w3 + 128) >> 8;
+      }
+      px[i] = lr;
+      px[i + 1] = lg;
+      px[i + 2] = lb;
+    }
+  }
+}
+
+String? _cubeKey;
+_Cube? _cube;
+
+/// Kostka pro aktualni barvy, zustane v pameti pro dalsi snimky. Null = barvy se nemeni.
+_Cube? _colorCube(Params p, double pulse, double hueDeg) {
+  final looks = looksFor(p.tool);
+  final look = p.look >= 0 && p.look < looks.length && p.lookAmount > 0.001;
+  final grade = hslActive(p.hsl) || levelsActive(p.lvBlack, p.lvWhite, p.lvMid) || curvesActive(p.curves);
+  if (!look && !grade && _plain(p, pulse, hueDeg)) return null;
+  final key = [
+    p.tool, look ? p.look : -1, p.lookVar, p.lookAmount, p.brightness, p.contrast, p.exposure, p.shadows, //
+    p.highlights, p.vibrance, p.saturation, p.gamma, p.temp, p.tint, p.fade, p.invert, pulse, hueDeg, //
+    p.lvBlack, p.lvWhite, p.lvMid, p.curves, p.hsl,
+  ].join('|');
+  if (key == _cubeKey) return _cube;
+  const n = _Cube.n;
+  final f = Frame.blank(n * n, n);
+  var i = 0;
+  for (var r = 0; r < n; r++) {
+    for (var g = 0; g < n; g++) {
+      for (var b = 0; b < n; b++) {
+        f.rgba[i] = (r * 255 / (n - 1)).round();
+        f.rgba[i + 1] = (g * 255 / (n - 1)).round();
+        f.rgba[i + 2] = (b * 255 / (n - 1)).round();
+        f.rgba[i + 3] = 255;
+        i += 4;
+      }
+    }
+  }
+  _adjust(f, p, pulse, hueDeg, 1);
+  if (look) applyLook(f, lookVariant(looks[p.look], p.lookVar), p.lookAmount);
+  applyGrade(f, p);
+  _cubeKey = key;
+  return _cube = _Cube(f.rgba);
+}
+
 void _adjust(Frame f, Params p, double pulse, double hueDeg, int seed) {
+  if (_plain(p, pulse, hueDeg)) return;
   final shimmer = p.anim == 1 ? p.animAmount * 70 : 0.0;
   final rng = Rng(seed * 977 + 1);
   final bright = p.brightness * 255 + pulse;
@@ -832,6 +992,11 @@ _GridOut _gridFull(RenderJob job) {
   final cycles = 1 + (p.animAmount * 3).round();
   final hueDeg = p.hue + (p.anim == 4 ? job.phase * 360 * cycles : 0.0);
   final pulse = p.anim == 2 ? sin(2 * pi * job.phase) * p.animAmount * 90 : 0.0;
+  // video a film: vsechny barvy najednou pres jednu tabulku
+  if (film && job.video && p.anim != 1) {
+    _colorCube(p, pulse, hueDeg)?.apply(small);
+    return _GridOut(small, src, r);
+  }
   _adjust(small, p, pulse, hueDeg, job.index);
   if (film) {
     final looks = looksFor(p.tool);
@@ -889,7 +1054,7 @@ BaseOut renderBase(RenderJob job) {
   if (film && g.grid.w != job.outW) {
     out = _resizeRgba(g.grid, job.outW, max(1, (job.outW * g.grid.h / g.grid.w).round()));
   } else {
-    out = film ? g.grid.copy() : upscaleNearest(g.grid, cell);
+    out = film ? g.grid : upscaleNearest(g.grid, cell);
   }
 
   Frame? origCache;

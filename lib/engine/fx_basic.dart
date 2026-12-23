@@ -7,19 +7,22 @@ import 'fx_util.dart';
 void fxGlow(Frame f, FxCtx c, P p) {
   final thr = p['thr']! * 255;
   final radius = max(1, (p['radius']! * c.u).round());
-  final bright = Uint8List(f.rgba.length);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    bright[i] = clamp255(f.rgba[i] - thr);
-    bright[i + 1] = clamp255(f.rgba[i + 1] - thr);
-    bright[i + 2] = clamp255(f.rgba[i + 2] - thr);
+  final px = f.rgba;
+  final cut = table256((v) => max(0.0, v - thr));
+  final bright = Uint8List(px.length);
+  for (var i = 0; i < px.length; i += 4) {
+    bright[i] = cut[px[i]];
+    bright[i + 1] = cut[px[i + 1]];
+    bright[i + 2] = cut[px[i + 2]];
     bright[i + 3] = 255;
   }
   final blur = boxBlur(bright, f.w, f.h, radius, passes: 3);
   final k = p['intensity']! * 255 / max(1.0, 255 - thr);
-  for (var i = 0; i < f.rgba.length; i += 4) {
-    f.rgba[i] = clamp255(f.rgba[i] + blur[i] * k);
-    f.rgba[i + 1] = clamp255(f.rgba[i + 1] + blur[i + 1] * k);
-    f.rgba[i + 2] = clamp255(f.rgba[i + 2] + blur[i + 2] * k);
+  final add = table256((v) => v * k);
+  for (var i = 0; i < px.length; i += 4) {
+    px[i] = min255(px[i] + add[blur[i]]);
+    px[i + 1] = min255(px[i + 1] + add[blur[i + 1]]);
+    px[i + 2] = min255(px[i + 2] + add[blur[i + 2]]);
   }
 }
 
@@ -94,18 +97,31 @@ void fxGrain(Frame f, FxCtx c, P p) {
 
 void fxVignette(Frame f, FxCtx c, P p) {
   final s = p['strength']!, soft = p['softness']!;
+  final px = f.rgba;
+  // ztmaveni zavisi jen na vzdalenosti od stredu: tabulka podle jejiho ctverce
+  const n = 2048;
+  final tab = Int32List(n + 2);
+  for (var i = 0; i < tab.length; i++) {
+    final d = sqrt(2 * i / n) / 1.414;
+    var t = (d - (1 - soft)) / max(0.001, soft);
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    tab[i] = ((1 - s * t * t) * 4096).round();
+  }
+  final qx = Float64List(f.w);
+  for (var x = 0; x < f.w; x++) {
+    final nx = (x / max(1, f.w - 1)) * 2 - 1;
+    qx[x] = nx * nx * (n / 2);
+  }
+  var i = 0;
   for (var y = 0; y < f.h; y++) {
-    final ny = (y / (f.h - 1)) * 2 - 1;
+    final ny = (y / max(1, f.h - 1)) * 2 - 1;
+    final qy = ny * ny * (n / 2);
     for (var x = 0; x < f.w; x++) {
-      final nx = (x / (f.w - 1)) * 2 - 1;
-      final d = sqrt(nx * nx + ny * ny) / 1.414;
-      var t = (d - (1 - soft)) / max(0.001, soft);
-      t = t < 0 ? 0 : (t > 1 ? 1 : t);
-      final m = 1 - s * t * t;
-      final i = (y * f.w + x) * 4;
-      f.rgba[i] = (f.rgba[i] * m).round();
-      f.rgba[i + 1] = (f.rgba[i + 1] * m).round();
-      f.rgba[i + 2] = (f.rgba[i + 2] * m).round();
+      final m = tab[(qx[x] + qy).toInt()];
+      px[i] = (px[i] * m + 2048) >> 12;
+      px[i + 1] = (px[i + 1] * m + 2048) >> 12;
+      px[i + 2] = (px[i + 2] * m + 2048) >> 12;
+      i += 4;
     }
   }
 }
