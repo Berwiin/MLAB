@@ -208,7 +208,8 @@ void main() {
     expect(c.liveFps, greaterThan(0));
     await shot(t, 'fotak_2_efekty');
     // tah do strany vymeni efekt
-    await t.fling(find.byType(CustomPaint).first, const Offset(-200, 0), 800);
+    final box = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CameraPainter).first);
+    await t.flingFrom(box.center, const Offset(-200, 0), 800);
     await run(t, 100);
     expect(c.setup.fx[1]!.id, 'signal');
     c.edit(() => c.setup.fx = [null, null, null]);
@@ -227,7 +228,6 @@ void main() {
       c.setup.ghostDiff = false;
     });
     await run(t, 100);
-    final box = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CameraPainter).first);
     await t.tapAt(box.topLeft + Offset(box.width * 0.5, box.height * 0.36));
     await run(t, 400);
     await t.tapAt(box.topLeft + Offset(box.width * 0.2, box.height * 0.55));
