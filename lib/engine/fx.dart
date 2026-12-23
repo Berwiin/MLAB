@@ -346,6 +346,7 @@ class FxItem {
   bool on;
   bool locked; // nahodny mix tuto vrstvu nezmeni
   bool move; // hybe se v animaci a videu (jinak zustane stejny jako na fotce)
+  bool moveSet; // pohyb vybral uzivatel; jinak u videa bezi vzdy a u fotky stoji
   double opacity; // viditelnost efektu 0..1
   final Map<String, double> params;
   final Map<String, Mod> mods;
@@ -355,6 +356,7 @@ class FxItem {
       {this.on = true,
       this.locked = false,
       bool? move,
+      this.moveSet = false,
       this.opacity = 1,
       Map<String, double>? params,
       Map<String, Mod>? mods,
@@ -363,6 +365,9 @@ class FxItem {
         params = params ?? {for (final p in fxById(id).params) p.key: p.def},
         mods = mods ?? {},
         mask = mask ?? Mask();
+
+  /// Hybe se efekt? Na videu ano, dokud ho uzivatel nezastavi.
+  bool moves(bool video) => moveSet ? move : (move || video);
 
   /// Parametry v dane fazi smycky, s pouzitymi modulatory.
   Map<String, double> paramsAt(double phase) {
@@ -376,6 +381,7 @@ class FxItem {
       on: on,
       locked: locked,
       move: move,
+      moveSet: moveSet,
       opacity: opacity,
       params: Map<String, double>.from(params),
       mods: {for (final e in mods.entries) e.key: e.value.copy()},
@@ -386,6 +392,7 @@ class FxItem {
         'on': on,
         'locked': locked,
         'move': move,
+        'moveSet': moveSet,
         'opacity': opacity,
         'params': params,
         'mods': {for (final e in mods.entries) e.key: e.value.toJson()},
@@ -411,6 +418,7 @@ class FxItem {
         on: (j['on'] as bool?) ?? true,
         locked: (j['locked'] as bool?) ?? false,
         move: (j['move'] as bool?) ?? false,
+        moveSet: (j['moveSet'] as bool?) ?? false,
         opacity: ((j['opacity'] as num?) ?? 1).toDouble(),
         params: params,
         mods: mods,

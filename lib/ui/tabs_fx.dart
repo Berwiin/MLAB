@@ -294,12 +294,16 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                     ButtonSegment(value: false, icon: Icon(Icons.photo_outlined), label: Text('Stojí (fotka)')),
                     ButtonSegment(value: true, icon: Icon(Icons.motion_photos_on_outlined), label: Text('Hýbe se')),
                   ],
-                  selected: {it.move},
-                  onSelectionChanged: (v) => m.change((x) => x.fx[index].move = v.first, instant: true),
+                  selected: {it.moves(m.isVideo)},
+                  onSelectionChanged: (v) => m.change((x) => x.fx[index]
+                    ..move = v.first
+                    ..moveSet = true, instant: true),
                 ),
                 Padding(
                   padding: EdgeInsets.only(top: 4),
-                  child: Text('Stojící efekt vypadá v GIFu i videu pořád stejně, jako na fotce. Pohyblivý se mění snímek po snímku.',
+                  child: Text(m.isVideo
+                          ? 'U videa se efekty hýbou samy. Stojící efekt vypadá v každém snímku stejně.'
+                          : 'Stojící efekt vypadá v GIFu i videu pořád stejně, jako na fotce. Pohyblivý se mění snímek po snímku.',
                       style: TextStyle(fontSize: 11, color: St.t38)),
                 ),
                 const SectionLabel('Nastavení'),

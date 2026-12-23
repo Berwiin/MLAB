@@ -26,6 +26,7 @@ import io.flutter.plugin.common.MethodChannel;
 public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
     private MethodChannel channel;
     private ExecutorService worker;
+    private ExecutorService encWorker; // ukladani nebrzdi dekodovani dalsich snimku
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private MediaMetadataRetriever retriever;
@@ -42,6 +43,7 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         worker = Executors.newSingleThreadExecutor();
+        encWorker = Executors.newSingleThreadExecutor();
         channel = new MethodChannel(binding.getBinaryMessenger(), "cz.m.video_frames");
         channel.setMethodCallHandler(this);
     }
@@ -49,17 +51,18 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
-        worker.execute(() -> {
-            close();
+        worker.execute(this::close);
+        encWorker.execute(() -> {
             if (encoder != null) encoder.cancel();
             encoder = null;
         });
         worker.shutdown();
+        encWorker.shutdown();
     }
 
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
-        worker.execute(() -> {
+        (call.method.startsWith("enc") ? encWorker : worker).execute(() -> {
             try {
                 final Object out;
                 switch (call.method) {

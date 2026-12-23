@@ -90,7 +90,7 @@ class _VideoTimelineState extends State<VideoTimeline> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: m,
+      listenable: Listenable.merge([m, m.frameTick]),
       builder: (context, _) {
         if (m.video == null) return const SizedBox.shrink();
         if (deskUi) {
@@ -172,8 +172,15 @@ class _VideoTimelineState extends State<VideoTimeline> {
         Expanded(
           child: Align(
             alignment: Alignment.centerRight,
-            child: Text(clipCount(m.clips.length),
-                style: const TextStyle(color: _R.dim, fontSize: 11)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: Text(clipCount(m.clips.length),
+                    maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+                    style: const TextStyle(color: _R.dim, fontSize: 11)),
+              ),
+              const SizedBox(width: 6),
+              _ProxyChip(m),
+            ]),
           ),
         ),
       ]),
@@ -449,6 +456,8 @@ class _VideoTimelineState extends State<VideoTimeline> {
         Expanded(
           child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             Text(clipCount(m.clips.length), style: const TextStyle(color: _R.dim, fontSize: 11)),
+            const SizedBox(width: 8),
+            _ProxyChip(m),
             const SizedBox(width: 10),
             b(Icons.zoom_out_rounded, 'Oddálit', () => _zoomAt(0.7, _xOf(m.scrubMs))),
             b(Icons.zoom_in_rounded, 'Přiblížit', () => _zoomAt(1.45, _xOf(m.scrubMs))),
@@ -987,4 +996,42 @@ class _TrackPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrackPainter o) => true;
+}
+
+/// Prepinac proxy: zapnuto = plynule prehravani, vypnuto = plna kvalita nahledu. Export je vzdy v plne kvalite.
+class _ProxyChip extends StatelessWidget {
+  final EditorModel m;
+  const _ProxyChip(this.m);
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tr(m.proxy ? 'Proxy zapnuté: plynulé přehrávání' : 'Proxy vypnuté: plná kvalita náhledu'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          m.setProxy(!m.proxy);
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+                content: Text(m.proxy ? 'Proxy zapnuté: plynulé přehrávání' : 'Proxy vypnuté: plná kvalita náhledu'),
+                duration: const Duration(milliseconds: 1600)));
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+          decoration: BoxDecoration(
+            color: m.proxy ? _R.sel : Colors.transparent,
+            border: Border.all(color: m.proxy ? _R.sel : _R.tick),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text('PROXY',
+              style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  color: m.proxy ? Colors.black : _R.dim)),
+        ),
+      ),
+    );
+  }
 }

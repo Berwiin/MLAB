@@ -23,6 +23,7 @@ import '../engine/pipeline.dart';
 import '../engine/timeline.dart';
 import '../l10n.dart';
 import '../media/media.dart';
+import '../media/render_pool.dart';
 import '../media/render_worker.dart';
 import 'text_render.dart';
 
@@ -54,7 +55,9 @@ class UserPreset {
 
 class EditorModel extends ChangeNotifier {
   // cisty zacatek: zadne efekty, uzivatel jde postupne barvy, styl, upravy, orez, efekty
-  Params p = Params();
+  Params _p = Params();
+  Params get p => _p..video = video != null; // u videa se efekty hybou samy
+  set p(Params v) => _p = v;
 
   Uint8List? stillBytes; // puvodni soubor fotky
   VideoInfo? video;
@@ -271,16 +274,84 @@ class EditorModel extends ChangeNotifier {
   }
 
   /// Posune playhead na cas [ms] ve strihu a nacte snimek pod nim.
+  /// Behem tahani se prubezne ukazuje maly nahled, po zastaveni plna kvalita.
   Future<void> scrubTo(int ms, {int delayMs = 120}) async {
     if (video == null) return;
     if (videoPlaying) stopVideo(regrab: false);
     scrubMs = clampInt(ms, 0, max(0, seqLengthMs - 1));
     notifyListeners();
     _scrubTimer?.cancel();
-    _scrubTimer = Timer(Duration(milliseconds: delayMs), () async {
+    final wait = max(delayMs, _dragging ? 220 : delayMs);
+    _scrubTimer = Timer(Duration(milliseconds: wait), () async {
+      _dragging = false;
+      while (_quick) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      if (_gone) return;
+      _previewOut = _fullOut;
       await _guard(_grabPreviewFrame);
       await render();
     });
+    // dalsi posun hned po minulem: uzivatel osu taha
+    final now = DateTime.now();
+    if (now.difference(_lastScrubAt) < const Duration(milliseconds: 200)) {
+      _dragging = true;
+      if (proxy) _quickFrame();
+    }
+    _lastScrubAt = now;
+  }
+
+  DateTime _lastScrubAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _dragging = false;
+  bool _quick = false;
+
+  Future<void> _quickFrame() async {
+    final v = video;
+    if (_quick || v == null) return;
+    _quick = true;
+    try {
+      while (_dragging && !_gone && video == v) {
+        final at = scrubMs;
+        final f = await grabVideoFrame(v.path, sourceMsAt(p.clips, at), _proxyWidth);
+        if (f == null || !_dragging || video != v) break;
+        _src = f;
+        _previewOut = _proxyWidth;
+        await render();
+        while (_rendering) {
+          await Future<void>.delayed(const Duration(milliseconds: 4));
+        }
+        if (scrubMs == at) break;
+      }
+    } catch (_) {
+    } finally {
+      _quick = false;
+    }
+  }
+
+  // ----- proxy: pri prehravani a tahani se pocita mensi obraz -----
+
+  /// Zapnute proxy = plynule prehravani, vypnute = plna kvalita nahledu.
+  bool proxy = true;
+  static const int _fullOut = 900;
+  int _previewOut = _fullOut;
+  double _proxyLevel = 0.5; // meni se podle toho, jak zarizeni stiha
+
+  /// Sirka proxy obrazu: podle poctu pixelu, aby lezate i stojate video stalo stejne.
+  int get _proxyWidth {
+    if (!proxy) return _fullOut;
+    final v = video;
+    final ratio = v == null || v.h == 0 ? 1.0 : v.w / v.h;
+    final w = clampInt((sqrt(720 * 1280 * ratio) * _proxyLevel / 2).round() * 2, 200, _fullOut);
+    // dither musi mit stejne velke body jako v exportu
+    return p.tool == 0 ? max(w, clampInt((900 / max(0.5, p.pixelSize)).round(), 1, _fullOut)) : w;
+  }
+
+  void setProxy(bool on) {
+    proxy = on;
+    final again = videoPlaying;
+    if (again) stopVideo(regrab: false);
+    notifyListeners();
+    if (again) _playVideo();
   }
 
   // ----- strih videa: casova osa jako v DaVinci Resolve -----
@@ -289,6 +360,17 @@ class EditorModel extends ChangeNotifier {
   int selClip = -1;
   bool videoPlaying = false;
   int _vpToken = 0;
+
+  /// Poradi, cas a faze snimku pod playheadem: zastaveny nahled je stejny jako snimek v exportu.
+  int get frameIndex {
+    final v = video;
+    if (v == null) return animIndex;
+    final fps = v.fps < 1 ? 30.0 : v.fps;
+    return heldIndex(p, (scrubMs * fps / 1000).round(), fps);
+  }
+
+  double get frameTime => video == null ? animIndex / 10.0 : scrubMs / 1000;
+  double get framePhase => video == null ? (animIndex % 24) / 24.0 : scrubMs / max(1, seqLengthMs);
 
   /// Nahledy zdrojoveho videa pro klipy (filmstrip), klic = cas / filmStepMs.
   final Map<int, ui.Image> filmFrames = {};
@@ -454,45 +536,138 @@ class EditorModel extends ChangeNotifier {
     if (regrab) scrubTo(scrubMs, delayMs: 30);
   }
 
-  /// Prehravani strihu: playhead jede v realnem case, snimky se berou tak rychle,
-  /// jak stiha nacitani a vypocet efektu.
+  /// Prekresleni jen obrazu a casove osy pri prehravani, zbytek okna stoji.
+  final frameTick = ValueNotifier<int>(0);
+
+  /// Kolik snimku za sekundu se pri poslednim prehravani opravdu ukazalo.
+  double playFps = 0;
+
+  /// Prehravani strihu: playhead jede v realnem case. Snimky se dekoduji plynule za sebou
+  /// a efekty pocita nekolik jader najednou. Kdyz zarizeni nestiha, zmensi se proxy
+  /// a az potom se snimky preskakuji.
   Future<void> _playVideo() async {
     final v = video;
     if (v == null) return;
     _scrubTimer?.cancel();
+    _dragging = false;
+    _stopPlay();
     final my = ++_vpToken;
     videoPlaying = true;
     if (scrubMs >= seqLengthMs - 60) scrubMs = 0;
     notifyListeners();
-    final from = scrubMs;
-    final sw = Stopwatch()..start();
-    while (my == _vpToken) {
-      final t = from + sw.elapsedMilliseconds;
-      if (t >= seqLengthMs) {
-        scrubMs = max(0, seqLengthMs - 1);
-        break;
+    final lanes = RenderPool.lanes(most: 5);
+    final pool = RenderPool(lanes);
+    var live = true; // smycka nahore jeste bezi
+    bool on() => live && my == _vpToken && !_gone;
+    try {
+      await _prepareScene();
+      await pool.start();
+      if (!on()) return;
+      final cut = [for (final c in p.clips) c.copy()];
+      final end = seqLengthMs;
+      final srcFps = v.fps < 1 ? 30.0 : v.fps;
+      final fps = srcFps > 40 ? srcFps / 2 : srcFps; // 60 snimku staci ukazat jako 30
+      final total = max(1, (end * fps / 1000).floor());
+      final params = p.clone()..clips = [];
+      pool.setup(params, extras);
+      var cfg = p;
+      var cfgSig = jsonEncode(params.toJson());
+
+      final from = scrubMs;
+      final first = (from * fps / 1000).ceil();
+      final sw = Stopwatch();
+      int clock() => sw.elapsedMilliseconds;
+      double due(int k) => k * 1000 / fps - from; // kdy ma byt snimek videt
+
+      final queue = <(int, Future<Frame?>)>[];
+      var made = first;
+      var late = 0.0; // o kolik se snimky opozduji
+      var shown = 0, window = 0, windowAt = 0;
+
+      Future<Frame?> make(int k, int w) async {
+        final t = min(end - 1, (k * 1000 / fps).round());
+        final f = await grabVideoFrame(v.path, sourceMsAt(cut, t), w, seq: true);
+        if (f == null || !on()) return null;
+        final h = heldIndex(params, k, fps);
+        return pool.render(f, outW: w, index: h, time: h / fps, phase: h / total);
       }
-      scrubMs = t;
-      try {
-        final f = await grabVideoFrame(v.path, sourceMsAt(p.clips, t), 640);
-        if (my != _vpToken) return;
-        if (f != null) {
-          _src = f;
-          await render();
-          while (_rendering && my == _vpToken) {
-            await Future<void>.delayed(const Duration(milliseconds: 4));
+
+      void fill() {
+        while (queue.length < lanes + 1 && made < total) {
+          // nestihame: rovnou na snimek, ktery bude na rade
+          if (sw.isRunning && late > 0) {
+            final jump = ((from + clock() + late) * fps / 1000).ceil();
+            if (jump > made) made = min(jump, total - 1);
           }
-        } else {
-          _tick();
-          await Future<void>.delayed(const Duration(milliseconds: 16));
+          queue.add((made, make(made, _proxyWidth)..ignore()));
+          made++;
         }
-      } catch (_) {
-        break;
       }
+
+      fill();
+      while (on() && queue.isNotEmpty) {
+        final (k, job) = queue.removeAt(0);
+        Frame? f;
+        try {
+          f = await job;
+        } catch (e) {
+          if (on()) error = e.toString();
+        }
+        if (!on()) return;
+        if (!sw.isRunning) {
+          // prvni snimek ukazat hned, hodiny pusti az kdyz je pripraveny i dalsi
+          sw.start();
+          windowAt = 0;
+        }
+        final ahead = due(k) - clock();
+        late = ahead < 0 ? late * 0.7 - ahead * 0.3 : max(0, late * 0.7 - ahead * 0.1);
+        if (ahead > 1) await Future<void>.delayed(Duration(milliseconds: ahead.round()));
+        if (!on()) return;
+        scrubMs = min(end - 1, (k * 1000 / fps).round());
+        if (f != null) {
+          final im = await _toImage(f);
+          if (!on()) {
+            im.dispose();
+            return;
+          }
+          _lastFrame = f;
+          _setPreview(im, f.w, f.h);
+          shown++;
+          window++;
+        }
+        if (!_gone) frameTick.value++;
+        // zmena efektu behem prehravani se projevi hned
+        final now = jsonEncode((p.clone()..clips = []).toJson());
+        if (!identical(cfg, p) || now != cfgSig) {
+          cfg = p;
+          cfgSig = now;
+          await _prepareScene();
+          pool.setup(p.clone()..clips = [], extras);
+        }
+        // kazdou pulsekundu: proxy podle skutecne rychlosti
+        final span = clock() - windowAt;
+        if (span >= 600) {
+          final got = window * 1000 / span;
+          if (proxy && got < min(fps, 24) * 0.85) {
+            _proxyLevel = max(0.3, _proxyLevel * 0.85);
+          } else if (proxy && late < 2 && ahead > 1000 / fps * 1.5) {
+            _proxyLevel = min(0.7, _proxyLevel * 1.05);
+          }
+          window = 0;
+          windowAt = clock();
+        }
+        fill();
+      }
+      if (sw.elapsedMilliseconds > 300) playFps = shown * 1000 / sw.elapsedMilliseconds;
+      if (on()) scrubMs = max(0, end - 1);
+    } finally {
+      live = false;
+      pool.close();
     }
     if (my != _vpToken) return;
     videoPlaying = false;
     notifyListeners();
+    _previewOut = _fullOut;
     await _guard(_grabPreviewFrame);
     await render();
   }
@@ -625,7 +800,7 @@ class EditorModel extends ChangeNotifier {
   /// spocita se hned potom jen posledni stav. Pri tahani posuvniku nebo textu tak nahled
   /// stiha za prstem misto cekani na pusteni.
   Future<void> render() async {
-    if (_src == null) return;
+    if (_src == null || videoPlaying) return; // pri prehravani se zmena pouzije v dalsim snimku
     _stopPlay(); // stara smycka uz neodpovida nastaveni
     if (_rendering) {
       _renderAgain = true;
@@ -652,7 +827,7 @@ class EditorModel extends ChangeNotifier {
           _sentExtrasSig = sig;
         }
         final f = await _worker.render(p.clone(),
-            outW: 900, index: animIndex, time: animIndex / 10.0, phase: (animIndex % 24) / 24.0);
+            outW: isVideo ? _previewOut : _fullOut, index: frameIndex, time: frameTime, phase: framePhase);
         if (my != _token) continue;
         _lastFrame = f;
         _setPreview(await _toImage(f), f.w, f.h);
@@ -746,7 +921,7 @@ class EditorModel extends ChangeNotifier {
   Timer? _loopDebounce;
 
   /// Animace je zapnuta, ale smycka se jeste pocita.
-  bool get loopLoading => p.animated && loopFrames == null && !loopPaused;
+  bool get loopLoading => !isVideo && p.animated && loopFrames == null && !loopPaused;
 
   void togglePlay() {
     loopPaused = !loopPaused;
@@ -756,7 +931,8 @@ class EditorModel extends ChangeNotifier {
 
   void _scheduleLoop() {
     _loopDebounce?.cancel();
-    if (!p.animated) {
+    // u videa je pohyb videt pri prehravani
+    if (!p.animated || isVideo) {
       _stopPlay();
       return;
     }
@@ -1387,7 +1563,7 @@ class EditorModel extends ChangeNotifier {
       final end = max(1, seqLength(cut));
       return (i, ms) async {
         final t = min(end - 1, startMs + ms);
-        final f = await grabVideoFrame(v.path, sourceMsAt(cut, t), outW);
+        final f = await grabVideoFrame(v.path, sourceMsAt(cut, t), outW, seq: true);
         if (f == null) throw Exception(tr('Snímek ve {0} ms se nepodařilo načíst', [ms]));
         return f;
       };
@@ -1665,6 +1841,7 @@ class EditorModel extends ChangeNotifier {
     _vpToken++;
     _clearFilmstrip();
     filmTick.dispose();
+    frameTick.dispose();
     _worker.dispose();
     previewImage?.dispose();
     previewImage = null;

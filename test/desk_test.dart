@@ -1,5 +1,6 @@
 // Pocitacova verze: okna na sirku, anglictina, zkratky, prave tlacitko, uchopy vrstev, casova osa.
 // Snimky obrazovek uklada do out/ (vetev check-layout).
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -11,6 +12,7 @@ import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/desk.dart';
 import 'package:dithr/ui/editor_page.dart';
+import 'package:dithr/ui/export_screen.dart';
 import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
 import 'package:dithr/ui/model.dart';
@@ -333,4 +335,51 @@ void main() {
       await close(t, m);
     });
   }
+
+  for (final (tool, w, h) in [(3, 720, 1280), (0, 1280, 720), (1, 720, 720)]) {
+    testWidgets('obrazovka exportu ${kTools[tool].name}', (t) async {
+      deskOverride = false;
+      size(t, const Size(400, 860));
+      St.apply(tool);
+      final m = await model(t, tool);
+      ExportJob? job;
+      final done = Completer<File>();
+      await t.pumpWidget(app(ExportScreen(
+        aspect: w / h,
+        isVideo: true,
+        start: m.previewImage?.clone(),
+        make: (j) {
+          job = j;
+          return done.future;
+        },
+        actions: (_, __) => const FilledButton(onPressed: null, child: Text('Do Fotek')),
+      )));
+      await t.pump(const Duration(milliseconds: 300));
+      job!.progress(0.307);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('30,7 %'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await shot(t, 'exportuje_$tool');
+      done.complete(File('x.mp4'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.text('Hotovo'), findsOneWidget);
+      expect(find.text('Do Fotek'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await close(t, m);
+      St.apply(0);
+    });
+  }
+
+  test('efekty se u videa hybou, u fotky stoji, volba uzivatele plati', () {
+    final f = FxItem('glow');
+    expect(f.moves(true), isTrue);
+    expect(f.moves(false), isFalse);
+    f
+      ..move = false
+      ..moveSet = true;
+    expect(FxItem.fromJson(f.toJson())!.moves(true), isFalse);
+    // starsi ulozene upravy videa: pohyb se zapne sam
+    expect(FxItem.fromJson(f.toJson()..remove('moveSet'))!.moves(true), isTrue);
+  });
 }

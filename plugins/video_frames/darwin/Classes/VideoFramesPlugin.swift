@@ -7,10 +7,12 @@ import FlutterMacOS
 #endif
 import AVFoundation
 import CoreVideo
+import Accelerate
 
 /// Snimky z videa pres AVAssetImageGenerator: presny cas, spravne otoceni, HDR prevedene na SDR.
 public class VideoFramesPlugin: NSObject, FlutterPlugin {
   private let queue = DispatchQueue(label: "cz.m.video_frames", qos: .userInitiated)
+  private let encQueue = DispatchQueue(label: "cz.m.video_frames.enc", qos: .userInitiated)
   private var path = ""
   private var generator: AVAssetImageGenerator?
   private var size = CGSize.zero
@@ -28,13 +30,14 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
-    queue.async {
+    (call.method.hasPrefix("enc") ? encQueue : queue).async {
       let out: Any? = autoreleasepool {
         switch call.method {
         case "open":
           return self.open(args["path"] as? String ?? "")
         case "frame":
-          return self.frame(args["path"] as? String ?? "", ms: args["ms"] as? Int ?? 0, maxW: args["maxW"] as? Int ?? 640)
+          return self.frame(args["path"] as? String ?? "", ms: args["ms"] as? Int ?? 0, maxW: args["maxW"] as? Int ?? 640,
+                            seq: args["seq"] as? Bool ?? false)
         case "encStart":
           return self.encStart(args)
         case "encFrame":
@@ -44,6 +47,7 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
         case "close":
           self.path = ""
           self.generator = nil
+          self.stopReader()
           return nil
         default:
           return FlutterMethodNotImplemented
@@ -174,6 +178,8 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
 
   private func open(_ p: String) -> Any? {
     if p == path && generator != nil { return info() }
+    stopReader()
+    readerBroken = false
     let asset = AVURLAsset(url: URL(fileURLWithPath: p), options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     guard let track = asset.tracks(withMediaType: .video).first else {
       return fail("Video nemá obrazovou stopu nebo ho systém neumí přehrát")
@@ -197,13 +203,114 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
     ["w": Int(size.width), "h": Int(size.height), "ms": durationMs, "fps": fps]
   }
 
-  private func frame(_ p: String, ms: Int, maxW: Int) -> Any? {
+  // MARK: plynule dekodovani pro prehravani a export
+
+  private var reader: AVAssetReader?
+  private var output: AVAssetReaderVideoCompositionOutput?
+  private var readerSize = CGSize.zero
+  private var cur: CMSampleBuffer?
+  private var ahead: CMSampleBuffer?
+  private var lastAsked = -1
+  private var readerBroken = false
+
+  private func stopReader() {
+    reader?.cancelReading()
+    reader = nil
+    output = nil
+    cur = nil
+    ahead = nil
+  }
+
+  private func seconds(_ b: CMSampleBuffer) -> Double { CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(b)) }
+
+  /// Cteni od casu t: system snimky rovnou otoci, zmensi a prevede HDR na SDR.
+  private func startReader(_ t: Double, _ w: Int, _ h: Int) -> Bool {
+    stopReader()
+    guard let asset = generator?.asset, let track = asset.tracks(withMediaType: .video).first,
+          let r = try? AVAssetReader(asset: asset) else { return false }
+    let box = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
+    guard box.width > 0, box.height > 0 else { return false }
+    let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+    layer.setTransform(track.preferredTransform
+      .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+      .concatenating(CGAffineTransform(scaleX: CGFloat(w) / box.width, y: CGFloat(h) / box.height)), at: .zero)
+    let part = AVMutableVideoCompositionInstruction()
+    part.timeRange = CMTimeRange(start: .zero, duration: CMTimeAdd(asset.duration, CMTime(value: 1, timescale: 1)))
+    part.layerInstructions = [layer]
+    let comp = AVMutableVideoComposition()
+    comp.instructions = [part]
+    comp.renderSize = CGSize(width: w, height: h)
+    comp.frameDuration = CMTime(value: 1000, timescale: CMTimeScale((min(120, max(5, fps > 0 ? fps : 30)) * 1000).rounded()))
+    comp.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+    comp.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+    comp.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+    let out = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+    ])
+    out.alwaysCopiesSampleData = false
+    out.videoComposition = comp
+    guard r.canAdd(out) else { return false }
+    r.add(out)
+    r.timeRange = CMTimeRange(start: CMTime(seconds: max(0, t), preferredTimescale: 60000), duration: .positiveInfinity)
+    guard r.startReading() else { return false }
+    reader = r
+    output = out
+    readerSize = CGSize(width: w, height: h)
+    cur = out.copyNextSampleBuffer()
+    if cur == nil {
+      stopReader()
+      return false
+    }
+    ahead = out.copyNextSampleBuffer()
+    return true
+  }
+
+  /// Dalsi snimek v poradi. Null = pouzije se presne hledani pres AVAssetImageGenerator.
+  private func sequential(_ ms: Int, _ w: Int, _ h: Int) -> Data? {
+    let back = ms < lastAsked
+    lastAsked = ms
+    if readerBroken || back { return nil }
+    let t = Double(ms) / 1000 + 0.0005
+    if reader == nil || cur == nil || readerSize != CGSize(width: w, height: h) || t < seconds(cur!) - 0.05 || t > seconds(cur!) + 1.5 {
+      if !startReader(Double(ms) / 1000, w, h) {
+        readerBroken = true
+        return nil
+      }
+    }
+    while let n = ahead, seconds(n) <= t {
+      cur = n
+      ahead = output?.copyNextSampleBuffer()
+    }
+    if reader?.status == .failed {
+      stopReader()
+      readerBroken = true
+      return nil
+    }
+    guard let b = cur, let pb = CMSampleBufferGetImageBuffer(b),
+          CVPixelBufferGetWidth(pb) == w, CVPixelBufferGetHeight(pb) == h else { return nil }
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
+    var data = Data(count: w * h * 4)
+    let ok = data.withUnsafeMutableBytes { raw -> Bool in
+      var src = vImage_Buffer(data: base, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: CVPixelBufferGetBytesPerRow(pb))
+      var dst = vImage_Buffer(data: raw.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+      let order: [UInt8] = [2, 1, 0, 3]
+      return vImagePermuteChannels_ARGB8888(&src, &dst, order, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+    }
+    return ok ? data : nil
+  }
+
+  private func frame(_ p: String, ms: Int, maxW: Int, seq: Bool = false) -> Any? {
     if p != path || generator == nil {
       if let e = open(p) as? FlutterError { return e }
     }
     guard let g = generator, size.width > 0, size.height > 0 else { return fail("Video není otevřené") }
     let k = min(1.0, CGFloat(maxW) / size.width)
     let w = max(2, Int((size.width * k).rounded())), h = max(2, Int((size.height * k).rounded()))
+    if seq, let d = sequential(ms, w, h) {
+      return ["w": w, "h": h, "rgba": FlutterStandardTypedData(bytes: d)]
+    }
     g.maximumSize = CGSize(width: w, height: h)
     let t = CMTime(value: CMTimeValue(max(0, ms)), timescale: 1000)
     var image = try? g.copyCGImage(at: t, actualTime: nil)

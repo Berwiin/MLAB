@@ -369,7 +369,13 @@ class _EditorPageState extends State<EditorPage> {
                 fit: BoxFit.fill, filterQuality: FilterQuality.none, gaplessPlayback: true),
           );
         } else {
-          picture = RawImage(image: img, fit: BoxFit.fill, filterQuality: FilterQuality.none);
+          picture = ValueListenableBuilder<int>(
+            valueListenable: m.frameTick,
+            builder: (context, _, __) => RawImage(
+                image: m.previewImage,
+                fit: BoxFit.fill,
+                filterQuality: m.videoPlaying && m.p.tool != 0 ? FilterQuality.low : FilterQuality.none),
+          );
         }
       }
       SceneLayer? sel;
@@ -507,7 +513,7 @@ class _EditorPageState extends State<EditorPage> {
                   ),
                 ),
               ),
-            if (m.p.animated && !deskUi)
+            if (m.p.animated && !m.isVideo && !deskUi)
               Positioned(
                 right: 12,
                 bottom: 12,

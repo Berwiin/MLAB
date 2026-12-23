@@ -17,6 +17,7 @@ import '../engine/palettes.dart';
 import '../engine/looks.dart';
 import '../engine/pipeline.dart';
 import '../engine/svg.dart';
+import 'render_pool.dart';
 
 // ---------- Prace s obrazky v isolate ----------
 
@@ -65,18 +66,6 @@ Uint8List encodePngFrame(Frame f) {
 }
 
 Uint8List renderPng(RenderJob j) => encodePngFrame(renderFrame(j));
-
-/// H.264 vyzaduje sude rozmery.
-Frame renderEven(RenderJob j) {
-  final f = renderFrame(j);
-  final w = f.w & ~1, h = f.h & ~1;
-  if (w == f.w && h == f.h) return f;
-  final out = Frame.blank(w, h);
-  for (var y = 0; y < h; y++) {
-    out.rgba.setRange(y * w * 4, (y + 1) * w * 4, f.rgba, y * f.w * 4);
-  }
-  return out;
-}
 
 class GifJob {
   final List<Frame> frames;
@@ -132,12 +121,13 @@ Future<void> _frameQueue = Future.value();
 
 /// Snimek z videa v case [ms], siroky nejvys [maxW]. Pozadavky jdou postupne za sebou.
 /// Kdyz se nepovede, vrati null.
-Future<Frame?> grabVideoFrame(String path, int ms, int maxW) {
+/// [seq] = snimky jdou za sebou (prehravani, export), system je muze dekodovat plynule.
+Future<Frame?> grabVideoFrame(String path, int ms, int maxW, {bool seq = false}) {
   final done = Completer<Frame?>();
   _frameQueue = _frameQueue.then((_) async {
     try {
       // zaseknuty snimek nesmi zastavit celou frontu
-      final f = await VideoFrames.frame(path, ms, maxW).timeout(const Duration(seconds: 15));
+      final f = await VideoFrames.frame(path, ms, maxW, seq: seq).timeout(const Duration(seconds: 15));
       done.complete(Frame(f.w, f.h, f.rgba));
     } catch (_) {
       done.complete(null);
@@ -160,39 +150,39 @@ class ExportCancelled implements Exception {}
 typedef SourceAt = Future<Frame> Function(int index, int ms);
 typedef ProgressCb = void Function(double v);
 
-Future<Frame> _render(SourceAt src, Params p, int i0, int n, int fps, int outW, SceneExtras? extras) async {
-  // snimkova frekvence: snimek se drzi, pohyb je trhany jako u stare kamery
-  final i = heldIndex(p, i0, fps);
-  final ms = (i * 1000 / fps).round();
-  final f = await src(i, ms);
-  return compute(
-    renderEven,
-    RenderJob(f.rgba, f.w, f.h, p.clone(), outW,
-        index: i, time: ms / 1000.0, phase: n <= 1 ? 0 : i / n, extras: extras),
-  );
-}
-
-/// Kolik snimku se pocita najednou. Velke snimky zaberou hodne pameti, proto jich je min.
-int _lanes(int outW, double aspect) {
-  final big = outW * outW * aspect > 4500000;
-  return clampInt(Platform.numberOfProcessors - 2, 1, big ? 2 : 4);
-}
-
 /// Vykresli vsechny snimky na vice jadrech a preda je do [use] ve spravnem poradi.
 Future<void> _renderAll(SourceAt src, Params p, int frames, int fps, int outW, SceneExtras? extras,
     bool Function() cancelled, Future<void> Function(int i, Frame f) use) async {
+  final lanes = RenderPool.lanes();
+  final pool = RenderPool(lanes);
   final ahead = <Future<Frame>>[];
   var next = 0;
-  var lanes = 1; // prvni snimek ukaze rozmery
+  var depth = 1; // prvni snimek ukaze rozmery
+  var heldAt = -1;
+  Future<Frame>? held;
+
+  Future<Frame> make(int n0) {
+    // snimkova frekvence: snimek se drzi, pohyb je trhany jako u stare kamery
+    final i = heldIndex(p, n0, fps);
+    if (i == heldAt && held != null) return held!;
+    heldAt = i;
+    final ms = (i * 1000 / fps).round();
+    return held = src(i, ms).then((f) => pool.render(f,
+        outW: outW, index: i, time: i / fps, phase: frames <= 1 ? 0 : i / frames));
+  }
+
   try {
+    await pool.start();
+    pool.setup(p, extras, even: true);
     for (var i = 0; i < frames; i++) {
-      while (next < frames && ahead.length < lanes) {
-        ahead.add(_render(src, p, next++, frames, fps, outW, extras)..ignore());
+      while (next < frames && ahead.length < depth) {
+        ahead.add(make(next++)..ignore());
       }
       final f = await ahead.removeAt(0);
       if (cancelled()) throw ExportCancelled();
       await use(i, f);
-      if (i == 0) lanes = _lanes(f.w, f.h / f.w);
+      // velke snimky zaberou hodne pameti, proto jich ceka min
+      if (i == 0) depth = f.w * f.h > 4500000 ? min(3, lanes) : lanes + 2;
     }
   } finally {
     // rozdelane snimky nechat dobehnout, aby nesahaly na zavrene video
@@ -201,6 +191,7 @@ Future<void> _renderAll(SourceAt src, Params p, int frames, int fps, int outW, S
         await f;
       } catch (_) {}
     }
+    pool.close();
   }
 }
 
@@ -213,10 +204,12 @@ Future<File> exportGif({
   required ProgressCb onProgress,
   required bool Function() cancelled,
   SceneExtras? extras,
+  void Function(Frame f)? onFrame, // hotovy snimek pro nahled na obrazovce exportu
 }) async {
   final list = <Frame>[];
   await _renderAll(source, params, frames, fps, outW, extras, cancelled, (i, f) async {
     list.add(f);
+    onFrame?.call(f);
     onProgress(0.9 * (i + 1) / frames);
   });
   if (cancelled()) throw ExportCancelled();
@@ -237,6 +230,7 @@ Future<File> exportMp4({
   required ProgressCb onProgress,
   required bool Function() cancelled,
   SceneExtras? extras,
+  void Function(Frame f)? onFrame, // hotovy snimek pro nahled na obrazovce exportu
 }) async {
   final dir = await tempDir();
   final path = '${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.mp4';
@@ -247,6 +241,7 @@ Future<File> exportMp4({
         started = true;
         await _mp4Start(path, f, fps);
       }
+      onFrame?.call(f);
       await SystemMp4.addFrame(f.rgba);
       onProgress((i + 1) / frames);
     });

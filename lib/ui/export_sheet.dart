@@ -14,6 +14,7 @@ import 'lang.dart';
 import '../engine/frame.dart';
 import '../engine/pipeline.dart';
 import '../media/media.dart';
+import 'export_screen.dart';
 import 'model.dart';
 import 'widgets.dart';
 import 'style.dart';
@@ -40,12 +41,8 @@ class _ExportSheetState extends State<ExportSheet> {
   bool transparent = true;
 
   bool running = false;
-  bool cancel = false;
-  double progress = 0;
-  String eta = '';
   File? result;
   String? error;
-  final Stopwatch _watch = Stopwatch();
 
   EditorModel get m => widget.m;
 
@@ -205,100 +202,70 @@ class _ExportSheetState extends State<ExportSheet> {
         : tr('Výsledek {0} × {1} px', s);
   }
 
-  void _progress(double v) {
-    if (!mounted) return;
-    var e = '';
-    if (v > 0.04 && v < 1) {
-      final left = (_watch.elapsedMilliseconds * (1 - v) / v / 1000).round();
-      e = left >= 60
-          ? tr('Zbývá asi {0} min {1} s', [left ~/ 60, left % 60])
-          : tr('Zbývá asi {0} s', [left]);
+  /// Vytvori soubor. Prubeh, nahled a zruseni resi obrazovka exportu.
+  Future<File> _make(ExportJob job) async {
+    final outW = clampInt(_w.round(), 240, _maxWidth);
+    final srcW = kind == OutKind.svg ? max(outW, 1200) : outW;
+    final src = m.exportSource(srcW, startMs: _startMs);
+    final params = m.p.clone();
+    RenderJob still(Frame f) => RenderJob(f.rgba, f.w, f.h, params, outW,
+        index: m.frameIndex, time: m.frameTime, phase: m.framePhase, extras: m.extras);
+    switch (kind) {
+      case OutKind.png:
+        return exportPng(await compute(renderPng, still(await src(0, 0))));
+      case OutKind.jpg:
+        return exportJpg(await compute(renderJpg, JpgJob(still(await src(0, 0)), quality.round())));
+      case OutKind.svg:
+        return exportSvg(await compute(renderSvg, SvgJob(still(await src(0, 0)), transparent)));
+      case OutKind.gif:
+      case OutKind.mp4:
+        return (kind == OutKind.gif ? exportGif : exportMp4)(
+          source: src,
+          params: params,
+          frames: _frames,
+          fps: fps.round(),
+          outW: outW,
+          onProgress: job.progress,
+          onFrame: job.frame,
+          cancelled: () => job.cancelled,
+          extras: m.extras,
+        );
     }
-    setState(() {
-      progress = v;
-      eta = e;
-    });
   }
 
   Future<void> _run() async {
     setState(() {
       running = true;
-      cancel = false;
-      progress = 0;
-      eta = '';
       result = null;
       error = null;
     });
-    _watch
-      ..reset()
-      ..start();
+    if (m.videoPlaying) m.stopVideo();
     try {
       await WakelockPlus.enable();
     } catch (_) {}
     try {
-      final outW = clampInt(_w.round(), 240, _maxWidth);
-      final srcW = kind == OutKind.svg ? max(outW, 1200) : outW;
-      final src = m.exportSource(srcW, startMs: _startMs);
-      final params = m.p.clone();
-      File f;
-      switch (kind) {
-        case OutKind.png:
-          final fr = await src(0, 0);
-          final bytes = await compute(
-              renderPng, RenderJob(fr.rgba, fr.w, fr.h, params, outW, index: m.animIndex, extras: m.extras));
-          f = await exportPng(bytes);
-          _progress(1);
-          break;
-        case OutKind.jpg:
-          final fj = await src(0, 0);
-          final jb = await compute(
-              renderJpg,
-              JpgJob(RenderJob(fj.rgba, fj.w, fj.h, params, outW, index: m.animIndex, extras: m.extras),
-                  quality.round()));
-          f = await exportJpg(jb);
-          _progress(1);
-          break;
-        case OutKind.svg:
-          final fr = await src(0, 0);
-          final svg = await compute(
-              renderSvg,
-              SvgJob(RenderJob(fr.rgba, fr.w, fr.h, params, outW, index: m.animIndex, extras: m.extras),
-                  transparent));
-          f = await exportSvg(svg);
-          _progress(1);
-          break;
-        case OutKind.gif:
-          f = await exportGif(
-            source: src,
-            params: params,
-            frames: _frames,
-            fps: fps.round(),
-            outW: outW,
-            onProgress: _progress,
-            cancelled: () => cancel,
-            extras: m.extras,
-          );
-          break;
-        case OutKind.mp4:
-          f = await exportMp4(
-            source: src,
-            params: params,
-            frames: _frames,
-            fps: fps.round(),
-            outW: outW,
-            onProgress: _progress,
-            cancelled: () => cancel,
-            extras: m.extras,
-          );
-          break;
+      if (_isMotion) {
+        // video a GIF: vlastni obrazovka s nahledem
+        if (!mounted) return;
+        final out = await Navigator.of(context, rootNavigator: true).push<ExportResult>(MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ExportScreen(
+            aspect: _aspect,
+            isVideo: kind == OutKind.mp4,
+            start: m.previewImage?.clone(),
+            make: _make,
+            actions: _resultButtons,
+          ),
+        ));
+        if (!mounted) return;
+        result = out?.file;
+        error = out?.error;
+      } else {
+        result = await _make(ExportJob());
       }
-      if (mounted) setState(() => result = f);
-    } on ExportCancelled {
-      if (mounted) setState(() => error = 'Zrušeno');
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      error = e.toString();
     } finally {
-      _watch.stop();
       try {
         await WakelockPlus.disable();
       } catch (_) {}
@@ -306,18 +273,16 @@ class _ExportSheetState extends State<ExportSheet> {
     }
   }
 
-  Future<void> _saveToPhotos() async {
-    final f = result;
-    if (f == null) return;
+  Future<void> _saveToPhotos(BuildContext context, File f) async {
     try {
       if (kind == OutKind.mp4) {
         await Gal.putVideo(f.path);
       } else {
         await Gal.putImage(f.path);
       }
-      if (mounted) showToast(context, _savedText);
+      if (context.mounted) showToast(context, _savedText);
     } catch (e) {
-      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+      if (context.mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
     }
   }
 
@@ -328,9 +293,7 @@ class _ExportSheetState extends State<ExportSheet> {
       Platform.isAndroid ? 'Uloženo do galerie' : (Platform.isWindows ? 'Uloženo do Obrázků' : 'Uloženo do Fotek');
 
   /// Pocitac: vyber slozky a jmena souboru.
-  Future<void> _saveAs() async {
-    final f = result;
-    if (f == null) return;
+  Future<void> _saveAs(BuildContext context, File f) async {
     try {
       final ext = kind.name;
       final loc = await fs.getSaveLocation(
@@ -341,15 +304,13 @@ class _ExportSheetState extends State<ExportSheet> {
       var path = loc.path;
       if (!path.toLowerCase().endsWith('.$ext')) path = '$path.$ext';
       await f.copy(path);
-      if (mounted) showToast(context, 'Uloženo');
+      if (context.mounted) showToast(context, 'Uloženo');
     } catch (e) {
-      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+      if (context.mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
     }
   }
 
-  Future<void> _share() async {
-    final f = result;
-    if (f == null) return;
+  Future<void> _share(BuildContext context, File f) async {
     final mime = kind == OutKind.svg ? 'image/svg+xml' : null;
     // iPad a Mac potrebuji vedet, odkud se ma nabidka otevrit
     final box = context.findRenderObject() as RenderBox?;
@@ -359,9 +320,55 @@ class _ExportSheetState extends State<ExportSheet> {
     try {
       await Share.shareXFiles([XFile(f.path, mimeType: mime)], sharePositionOrigin: origin);
     } catch (e) {
-      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+      if (context.mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
     }
   }
+
+  /// Co s hotovym souborem: ulozit a sdilet. Stejne v okne exportu i na obrazovce exportu.
+  Widget _resultButtons(BuildContext context, File f) => Column(mainAxisSize: MainAxisSize.min, children: [
+        if (isDesktop) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _saveAs(context, f),
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Uložit jako'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(children: [
+          if (kind != OutKind.svg) ...[
+            Expanded(
+              child: isDesktop
+                  ? OutlinedButton.icon(
+                      onPressed: () => _saveToPhotos(context, f),
+                      icon: const Icon(Icons.download),
+                      label: Text(_galleryLabel),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => _saveToPhotos(context, f),
+                      icon: const Icon(Icons.download),
+                      label: Text(_galleryLabel),
+                    ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: kind == OutKind.svg && !isDesktop
+                ? FilledButton.icon(
+                    onPressed: () => _share(context, f),
+                    icon: const Icon(Icons.ios_share),
+                    label: const Text('Sdílet nebo uložit do Souborů'),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: () => _share(context, f),
+                    icon: const Icon(Icons.ios_share),
+                    label: const Text('Sdílet'),
+                  ),
+          ),
+        ]),
+      ]);
 
   void _setKind(OutKind k) {
     setState(() {
@@ -485,67 +492,17 @@ class _ExportSheetState extends State<ExportSheet> {
                           : tr('Z fotky vznikne animace podle záložky Animace, {0} snímků.', [_frames]),
                       style: TextStyle(fontSize: 12, color: St.t54),
                     ),
-                    if (m.isVideo && kind == OutKind.mp4)
-                      Text(
-                        'Dlouhé video chvíli trvá. Nech aplikaci otevřenou, displej zůstane zapnutý.',
-                        style: TextStyle(fontSize: 12, color: St.t54),
-                      ),
                   ],
                 ]),
               ),
             ),
             const SizedBox(height: 12),
             if (running) ...[
-              LinearProgressIndicator(value: progress),
+              const LinearProgressIndicator(),
               const SizedBox(height: 6),
-              Text(eta.isEmpty ? 'Připravuji export' : eta,
-                  style: TextStyle(fontSize: 12, color: St.t54)),
-              const SizedBox(height: 6),
-              if (_isMotion)
-                OutlinedButton(
-                    onPressed: () => setState(() => cancel = true), child: const Text('Zrušit')),
+              Text('Připravuji export', style: TextStyle(fontSize: 12, color: St.t54)),
             ] else if (result != null) ...[
-              if (isDesktop) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saveAs,
-                    icon: const Icon(Icons.save_alt),
-                    label: const Text('Uložit jako'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Row(children: [
-                if (kind != OutKind.svg)
-                  Expanded(
-                    child: isDesktop
-                        ? OutlinedButton.icon(
-                            onPressed: _saveToPhotos,
-                            icon: const Icon(Icons.download),
-                            label: Text(_galleryLabel),
-                          )
-                        : FilledButton.icon(
-                            onPressed: _saveToPhotos,
-                            icon: const Icon(Icons.download),
-                            label: Text(_galleryLabel),
-                          ),
-                  ),
-                if (kind != OutKind.svg) const SizedBox(width: 8),
-                Expanded(
-                  child: kind == OutKind.svg && !isDesktop
-                      ? FilledButton.icon(
-                          onPressed: _share,
-                          icon: const Icon(Icons.ios_share),
-                          label: const Text('Sdílet nebo uložit do Souborů'),
-                        )
-                      : OutlinedButton.icon(
-                          onPressed: _share,
-                          icon: const Icon(Icons.ios_share),
-                          label: const Text('Sdílet'),
-                        ),
-                ),
-              ]),
+              Builder(builder: (context) => _resultButtons(context, result!)),
               const SizedBox(height: 8),
               TextButton(onPressed: _run, child: const Text('Vytvořit znovu')),
             ] else

@@ -173,7 +173,7 @@ class Params {
 
   /// Barvy, ktere se opravdu pouziji (bez vypnutych, vzdy alespon dve).
   /// Hybe se neco v case? Animace nebo modulator na zapnutem efektu.
-  bool get animated => anim != 0 || fx.any((e) => e.on && (e.mods.isNotEmpty || e.move));
+  bool get animated => anim != 0 || fx.any((e) => e.on && (e.mods.isNotEmpty || e.moves(video)));
 
   List<int> get colors {
     final base = baseColors;
@@ -182,7 +182,10 @@ class Params {
     return on.length >= 2 ? on : base;
   }
 
-  Params clone() => Params.fromJson(toJson());
+  /// Uprava patri k videu (neuklada se, nastavi ji editor podle otevreneho souboru).
+  bool video = false;
+
+  Params clone() => Params.fromJson(toJson())..video = video;
 
   Map<String, dynamic> toJson() => {
         'algo': algo,
@@ -1115,7 +1118,7 @@ BaseOut renderBase(RenderJob job) {
   final still = FxCtx(u: ctx.u, cell: ctx.cell, seed: 1, time: 0, palette: ctx.palette);
   for (final it in p.fx) {
     if (!it.on || it.opacity <= 0.001) continue;
-    final c = it.move ? ctx : still;
+    final c = it.moves(p.video) ? ctx : still;
     final part = it.opacity < 0.999;
     if (it.mask.active || part) {
       // maska a viditelnost: vysledek se smicha s obrazem pred efektem

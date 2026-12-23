@@ -13,6 +13,7 @@ import 'package:dithr/engine/frame.dart';
 import 'package:dithr/engine/pipeline.dart';
 import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/editor_page.dart';
+import 'package:dithr/ui/export_screen.dart';
 import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
 import 'package:dithr/ui/lang.dart' hide Text;
@@ -131,6 +132,19 @@ Future<String> assetFile(String n) async {
     colors: 'R$r G$g B$bl W$w',
     colorsOk: near(r, [220, 30, 30]) && near(g, [30, 200, 30]) && near(bl, [30, 30, 220]) && near(w, [225, 225, 225]),
   );
+}
+
+/// Je na obrazovce tenhle text?
+bool find(String text) {
+  var hit = false;
+  void walk(Element e) {
+    final w = e.widget;
+    if (w is RichText && w.text.toPlainText() == text) hit = true;
+    if (!hit) e.visitChildren(walk);
+  }
+
+  _nav.currentContext!.visitChildElements(walk);
+  return hit;
 }
 
 Future<void> openEditor(EditorModel m) async {
@@ -324,6 +338,16 @@ Future<void> _run() async {
         colors = r.colors;
         colorsOk = colorsOk && r.colorsOk;
       }
+      // plynule cteni za sebou (prehravani a export), i se skokem dopredu
+      for (final fr in [3, 4, 5, 6, 9, 12, 13, 70, 71, 72]) {
+        final f = await VideoFrames.frame(v.path, ((fr + 0.5) * 1000 / 30).round(), 640, seq: true);
+        final r = readFrame(Frame(f.w, f.h, f.rgba));
+        final d = (r.frame - fr).abs();
+        if (d > worst) worst = d;
+        diffs.add('s$fr>${r.frame}');
+        colors = r.colors;
+        colorsOk = colorsOk && r.colorsOk;
+      }
       final info = 'snimky ${diffs.join(' ')}, barvy $colors';
       check(worst <= 1, 'spatny snimek: $info');
       check(colorsOk, 'spatne barvy: $info');
@@ -357,22 +381,47 @@ Future<void> _run() async {
     m.scrubTo(0);
     await _wait(800);
     var shown = 0;
-    ui.Image? last;
-    void l() {
-      if (!identical(last, m.previewImage)) {
-        last = m.previewImage;
-        shown++;
-      }
-    }
-
-    m.addListener(l);
+    void l() => shown++;
+    m.frameTick.addListener(l);
     m.toggleVideoPlay();
     await _wait(3000);
+    await shot('20_prehravani');
     m.stopVideo();
-    m.removeListener(l);
+    m.frameTick.removeListener(l);
     check(shown > 6, 'jen $shown snimku za 3 s');
-    return '${(shown / 3).toStringAsFixed(1)} snimku za sekundu';
+    check(m.error == null, 'chyba: ${m.error}');
+    return '${(shown / 3.5).toStringAsFixed(1)} snimku za sekundu, nahled ${m.previewW}x${m.previewH}';
   });
+  await step('prehravani FILM 1080 s efekty', () async {
+    if (oldAndroid) return 'preskoceno';
+    final keep = m.p.clone();
+    final n = EditorModel();
+    n.activeTool = 3;
+    await n.loadVideo(await assetFile('screen.mp4'));
+    await settle(n);
+    n.change((p) => p
+      ..look = 0
+      ..fx = [FxItem('glow'), FxItem('halation'), FxItem('fgrain'), FxItem('static')]);
+    await settle(n);
+    check(n.p.animated, 'efekty se u videa nehybou');
+    var shown = 0;
+    void l() => shown++;
+    n.frameTick.addListener(l);
+    n.toggleVideoPlay();
+    await _wait(2600);
+    final size = '${n.previewW}x${n.previewH}';
+    n.stopVideo(regrab: false);
+    n.frameTick.removeListener(l);
+    check(n.error == null, 'chyba: ${n.error}');
+    final sw = Stopwatch()..start();
+    await exportMp4(source: n.exportSource(1080, startMs: 0), params: n.p.clone(), frames: 45, fps: 30, outW: 1080,
+        onProgress: (_) {}, cancelled: () => false);
+    final e = (45000 / sw.elapsedMilliseconds).toStringAsFixed(1);
+    await n.closeSource();
+    n.dispose();
+    m.p = keep;
+    return 'ukazano $shown za 2,6 s, nahled $size, export 1080 $e snimku za sekundu';
+  }, timeout: 180);
   await step('export GIF ze strihu', () async {
     final f = await exportGif(
         source: m.exportSource(320, startMs: 0), params: m.p.clone(), frames: 12, fps: 10, outW: 320, onProgress: (_) {}, cancelled: () => false);
@@ -404,6 +453,39 @@ Future<void> _run() async {
     await _wait(400);
     return null;
   });
+  await step('obrazovka exportu', () async {
+    final p = m.p.clone();
+    ExportResult? res;
+    _nav.currentState!
+        .push<ExportResult>(MaterialPageRoute(
+            builder: (_) => ExportScreen(
+                  aspect: m.previewW / m.previewH,
+                  isVideo: true,
+                  start: m.previewImage?.clone(),
+                  make: (job) => exportMp4(
+                      source: m.exportSource(640, startMs: 0),
+                      params: p,
+                      frames: 120,
+                      fps: 30,
+                      outW: 640,
+                      onProgress: job.progress,
+                      onFrame: job.frame,
+                      cancelled: () => job.cancelled),
+                  actions: (_, __) => const SizedBox(),
+                )))
+        .then((v) => res = v);
+    await _wait(900);
+    await shot('22_export_bezi');
+    for (var i = 0; i < 300; i++) {
+      await _wait(200);
+      if (find('Hotovo') || find('Done')) break;
+    }
+    await shot('23_export_hotovo');
+    await _nav.currentState!.maybePop();
+    await _wait(600);
+    check(res?.file != null, 'bez souboru: ${res?.error}');
+    return '${await res!.file!.length()} B';
+  }, timeout: 120);
   if (!Platform.isMacOS) {
     // na macOS v CI by cekalo na potvrzeni pristupu k Fotkam
     await step('ulozit do galerie', () async {

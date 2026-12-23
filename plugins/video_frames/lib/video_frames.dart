@@ -44,10 +44,10 @@ class VideoFrames {
     }
   }
 
-  static Future<VideoPicture> frame(String path, int ms, int maxW) async {
+  static Future<VideoPicture> frame(String path, int ms, int maxW, {bool seq = false}) async {
     if (Platform.isWindows) return Isolate.run(() => _winFrame(path, ms, maxW));
     try {
-      final r = await _channel.invokeMethod<Map>('frame', {'path': path, 'ms': ms, 'maxW': maxW});
+      final r = await _channel.invokeMethod<Map>('frame', {'path': path, 'ms': ms, 'maxW': maxW, 'seq': seq});
       return VideoPicture(r!['w'] as int, r['h'] as int, r['rgba'] as Uint8List);
     } on PlatformException catch (e) {
       throw VideoFramesException(e.message ?? 'Snímek z videa se nepodařilo načíst');
