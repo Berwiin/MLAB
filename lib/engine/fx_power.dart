@@ -131,7 +131,7 @@ void fxKaleido(Frame f, FxCtx c, P p) {
     if (kind < 5) {
       final r = sqrt(x * x + y * y) / size;
       final seg = pi / parts[kind];
-      final t = _tri(atan2(y, x) + pi * 4 + turn, seg) + turn * 0.6;
+      final t = _tri(atan2(y, x) + pi * 4 + turn, seg) + turn * 0.6 - pi / 2; // klin miri nahoru
       q[0] = r * cos(t);
       q[1] = r * sin(t);
     } else if (kind == 5) {

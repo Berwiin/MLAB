@@ -1,0 +1,388 @@
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+/// Mrizky do hledacku. Poradi se uklada, nove pridavat na konec.
+const List<String> kGridNames = [
+  'Bez mřížky',
+  'Třetiny',
+  'Čtvrtiny',
+  'Jemná síť',
+  'Zlatý řez',
+  'Zlatá spirála',
+  'Diagonály',
+  'Trojúhelníky',
+  'Střed',
+  'Terč',
+  'Čtverec 1:1',
+  'Formát 16:9',
+  'Filmové pruhy',
+  'Hledáček',
+];
+
+/// Mrizky, ktere jde otacet (spirala a trojuhelniky miri do jednoho rohu).
+bool gridTurns(int g) => g == 5 || g == 7;
+
+/// Vsechno, co je v hledacku videt pres obraz.
+class CameraView {
+  ui.Image? live;
+  int liveTurn = 0; // telefon na sirku: snimek je spravne nahoru, do hledacku se otoci
+  ui.Image? ghost;
+  int ghostTurn = 0; // fotka na sirku se do hledacku na vysku otoci
+  double ghostOpacity = 0.5;
+  bool ghostDiff = false; // rozdil: presne sedici mista zcernaji
+  int grid = 1;
+  int gridTurn = 0;
+  List<Offset> points = [];
+  int selected = -1;
+  Offset? focus;
+  List<int>? histogram;
+  bool level = false;
+  double? roll; // naklon telefonu ve stupnich
+  Offset? loupe; // pri tahani bodu lupa v rohu
+}
+
+class CameraPainter extends CustomPainter {
+  final CameraView v;
+  final Color accent;
+  CameraPainter(this.v, this.accent, {super.repaint});
+
+  @override
+  void paint(Canvas c, Size s) {
+    final all = Offset.zero & s;
+    c.save();
+    c.clipRect(all);
+    _live(c, s);
+    _ghost(c, s);
+    _grid(c, s);
+    if (v.level) _level(c, s);
+    _points(c, s);
+    _loupe(c, s);
+    final f = v.focus;
+    if (f != null) {
+      c.drawRect(
+          Rect.fromCenter(center: Offset(f.dx * s.width, f.dy * s.height), width: 64, height: 64),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = accent);
+    }
+    final h = v.histogram;
+    if (h != null && h.isNotEmpty) {
+      const w = 84.0, hh = 40.0;
+      final box = Rect.fromLTWH(s.width - w - 10, 10, w, hh);
+      c.drawRect(box, Paint()..color = Colors.black54);
+      final top = h.reduce(max);
+      final path = Path()..moveTo(box.left, box.bottom);
+      for (var i = 0; i < h.length; i++) {
+        path.lineTo(box.left + w * i / (h.length - 1), box.bottom - (top == 0 ? 0 : hh * h[i] / top));
+      }
+      path
+        ..lineTo(box.right, box.bottom)
+        ..close();
+      c.drawPath(path, Paint()..color = Colors.white70);
+    }
+    c.restore();
+  }
+
+  void _live(Canvas c, Size s) {
+    final live = v.live;
+    if (live == null) {
+      c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF101010));
+      return;
+    }
+    c.save();
+    c.translate(s.width / 2, s.height / 2);
+    c.rotate(v.liveTurn * pi / 2);
+    final box = v.liveTurn.isOdd ? Size(s.height, s.width) : s;
+    c.drawImageRect(live, Rect.fromLTWH(0, 0, live.width.toDouble(), live.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: box.width, height: box.height), Paint()..filterQuality = FilterQuality.low);
+    c.restore();
+  }
+
+  /// Vodovaha: cara je rovne s horizontem, v rovine zmeni barvu.
+  void _level(Canvas c, Size s) {
+    final r = v.roll;
+    if (r == null) return;
+    final near = (r / 90).round() * 90.0;
+    final flat = (r - near).abs() < 0.8;
+    final l = min(s.width, s.height);
+    void line(double deg, double from, double to, Color color, double width) {
+      c.save();
+      c.translate(s.width / 2, s.height / 2);
+      c.rotate(deg * pi / 180);
+      for (final k in [-1.0, 1.0]) {
+        c.drawLine(Offset(k * from * l, 0), Offset(k * to * l, 0), Paint()..strokeWidth = width + 1.6..color = Colors.black45);
+        c.drawLine(Offset(k * from * l, 0), Offset(k * to * l, 0), Paint()..strokeWidth = width..color = color);
+      }
+      c.restore();
+    }
+
+    line(near, 0.24, 0.3, flat ? accent : Colors.white70, 2);
+    line(r, 0.06, 0.22, flat ? accent : Colors.white, 2);
+  }
+
+  /// Lupa: okoli tazeneho bodu zvetsene, prst ho jinak zakryva.
+  void _loupe(Canvas c, Size s) {
+    final p = v.loupe;
+    if (p == null) return;
+    const r = 58.0, zoom = 3.0;
+    final o = Offset(p.dx * s.width, p.dy * s.height);
+    final at = Offset(o.dx > s.width / 2 ? r + 12 : s.width - r - 12, r + 12);
+    c.save();
+    c.clipPath(Path()..addOval(Rect.fromCircle(center: at, radius: r)));
+    c.drawColor(Colors.black, BlendMode.src);
+    c.translate(at.dx - o.dx * zoom, at.dy - o.dy * zoom);
+    c.scale(zoom);
+    _live(c, s);
+    _ghost(c, s);
+    c.restore();
+    c.drawPath(
+        Path()
+          ..addOval(Rect.fromCircle(center: at, radius: r))
+          ..moveTo(at.dx - 14, at.dy)
+          ..lineTo(at.dx + 14, at.dy)
+          ..moveTo(at.dx, at.dy - 14)
+          ..lineTo(at.dx, at.dy + 14),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = accent);
+  }
+
+  /// Prekryv: predchozi fotka pres zivy obraz. Cela, nic se neorezava, aby sedelo meritko.
+  void _ghost(Canvas c, Size s) {
+    final g = v.ghost;
+    if (g == null || v.ghostOpacity <= 0.01) return;
+    c.save();
+    c.translate(s.width / 2, s.height / 2);
+    c.rotate(v.ghostTurn * pi / 2);
+    final box = v.ghostTurn.isOdd ? Size(s.height, s.width) : s;
+    final k = min(box.width / g.width, box.height / g.height);
+    final p = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Colors.white.withOpacity(v.ghostOpacity);
+    if (v.ghostDiff) p.blendMode = BlendMode.difference;
+    c.drawImageRect(g, Rect.fromLTWH(0, 0, g.width.toDouble(), g.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: g.width * k, height: g.height * k), p);
+    c.restore();
+  }
+
+  void _stroke(Canvas c, Path p, {double width = 1}) {
+    // tmavy stin, aby byla cara videt i na bile
+    c.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width + 1.6
+          ..color = Colors.black38);
+    c.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = Colors.white.withOpacity(0.85));
+  }
+
+  void _grid(Canvas c, Size s) {
+    final w = s.width, h = s.height;
+    final p = Path();
+    void ver(double x) => p
+      ..moveTo(x * w, 0)
+      ..lineTo(x * w, h);
+    void hor(double y) => p
+      ..moveTo(0, y * h)
+      ..lineTo(w, y * h);
+    void line(double x0, double y0, double x1, double y1) => p
+      ..moveTo(x0 * w, y0 * h)
+      ..lineTo(x1 * w, y1 * h);
+    // vyrez, okolo ztmavit
+    void frame(double fw, double fh) {
+      final r = Rect.fromCenter(center: Offset(w / 2, h / 2), width: fw, height: fh);
+      c.drawPath(
+          Path.combine(PathOperation.difference, Path()..addRect(Offset.zero & s), Path()..addRect(r)),
+          Paint()..color = Colors.black.withOpacity(0.6));
+      p.addRect(r);
+    }
+
+    const g = 0.381966;
+    switch (v.grid) {
+      case 1:
+        ver(1 / 3);
+        ver(2 / 3);
+        hor(1 / 3);
+        hor(2 / 3);
+      case 2:
+        for (var i = 1; i < 4; i++) {
+          ver(i / 4);
+          hor(i / 4);
+        }
+      case 3:
+        for (var i = 1; i < 6; i++) {
+          ver(i / 6);
+        }
+        for (var i = 1; i < 8; i++) {
+          hor(i / 8);
+        }
+      case 4:
+        ver(g);
+        ver(1 - g);
+        hor(g);
+        hor(1 - g);
+      case 5:
+        _spiral(p, s);
+      case 6:
+        line(0, 0, 1, 1);
+        line(1, 0, 0, 1);
+      case 7:
+        // uhlopricka a k ni kolme spojnice z druhych dvou rohu
+        final d = w * w / (w * w + h * h);
+        if (v.gridTurn.isEven) {
+          line(0, 1, 1, 0);
+          line(0, 0, d, 1 - d);
+          line(1, 1, 1 - d, d);
+        } else {
+          line(0, 0, 1, 1);
+          line(1, 0, 1 - d, 1 - d);
+          line(0, 1, d, d);
+        }
+      case 8:
+        ver(0.5);
+        hor(0.5);
+      case 9:
+        ver(0.5);
+        hor(0.5);
+        for (final r in [0.1, 0.22, 0.36]) {
+          p.addOval(Rect.fromCircle(center: Offset(w / 2, h / 2), radius: min(w, h) * r));
+        }
+      case 10:
+        frame(min(w, h), min(w, h));
+      case 11:
+        w < h ? frame(min(w, h * 9 / 16), min(h, w * 16 / 9)) : frame(min(w, h * 16 / 9), min(h, w * 9 / 16));
+      case 12:
+        frame(w, w / 2.39);
+      case 13:
+        // rohy, stred a bezpecna zona jako v hledacku kamery
+        const m = 0.06, q = 0.1;
+        final qy = q * w / h, my = m * w / h;
+        for (final (x, y, dx, dy) in [(m, my, 1, 1), (1 - m, my, -1, 1), (m, 1 - my, 1, -1), (1 - m, 1 - my, -1, -1)]) {
+          p
+            ..moveTo((x + dx * q) * w, y * h)
+            ..lineTo(x * w, y * h)
+            ..lineTo(x * w, (y + dy * qy) * h);
+        }
+        line(0.46, 0.5, 0.54, 0.5);
+        final ty = 0.04 * w / h;
+        line(0.5, 0.5 - ty, 0.5, 0.5 + ty);
+      default:
+        return;
+    }
+    _stroke(c, p);
+  }
+
+  /// Zlata spirala: ctvrtkruhy v postupne delenem zlatem obdelniku, roztazena na cely obraz.
+  void _spiral(Path p, Size s) {
+    const phi = 1.6180339887;
+    // obdelnik phi x 1 na sirku, ctverce se odebiraji zleva, shora, zprava, zdola
+    var x = 0.0, y = 0.0, w = phi, h = 1.0;
+    Offset map(double a, double b) {
+      var u = a / phi, t = b;
+      if (v.gridTurn & 1 == 1) u = 1 - u;
+      if (v.gridTurn & 2 == 2) t = 1 - t;
+      // na vysku: osy se prohodi
+      return s.width < s.height ? Offset(t * s.width, u * s.height) : Offset(u * s.width, t * s.height);
+    }
+
+    for (var i = 0; i < 9; i++) {
+      final q = min(w, h);
+      double cx, cy, a0;
+      switch (i % 4) {
+        case 0:
+          cx = x + q;
+          cy = y + q;
+          a0 = pi;
+          p
+            ..moveTo(map(x + q, y).dx, map(x + q, y).dy)
+            ..lineTo(map(x + q, y + h).dx, map(x + q, y + h).dy);
+          x += q;
+          w -= q;
+        case 1:
+          cx = x;
+          cy = y + q;
+          a0 = -pi / 2;
+          p
+            ..moveTo(map(x, y + q).dx, map(x, y + q).dy)
+            ..lineTo(map(x + w, y + q).dx, map(x + w, y + q).dy);
+          y += q;
+          h -= q;
+        case 2:
+          cx = x + w - q;
+          cy = y;
+          a0 = 0;
+          p
+            ..moveTo(map(x + w - q, y).dx, map(x + w - q, y).dy)
+            ..lineTo(map(x + w - q, y + h).dx, map(x + w - q, y + h).dy);
+          w -= q;
+        default:
+          cx = x + q;
+          cy = y + h - q;
+          a0 = pi / 2;
+          p
+            ..moveTo(map(x, y + h - q).dx, map(x, y + h - q).dy)
+            ..lineTo(map(x + w, y + h - q).dx, map(x + w, y + h - q).dy);
+          h -= q;
+      }
+      for (var k = 0; k <= 16; k++) {
+        final a = a0 + pi / 2 * k / 16;
+        final o = map(cx + cos(a) * q, cy + sin(a) * q);
+        k == 0 ? p.moveTo(o.dx, o.dy) : p.lineTo(o.dx, o.dy);
+      }
+    }
+  }
+
+  void _points(Canvas c, Size s) {
+    for (var i = 0; i < v.points.length; i++) {
+      final o = Offset(v.points[i].dx * s.width, v.points[i].dy * s.height);
+      final on = i == v.selected;
+      final r = on ? 15.0 : 11.0;
+      final p = Path()
+        ..addOval(Rect.fromCircle(center: o, radius: r))
+        ..moveTo(o.dx - r - 6, o.dy)
+        ..lineTo(o.dx - 3, o.dy)
+        ..moveTo(o.dx + 3, o.dy)
+        ..lineTo(o.dx + r + 6, o.dy)
+        ..moveTo(o.dx, o.dy - r - 6)
+        ..lineTo(o.dx, o.dy - 3)
+        ..moveTo(o.dx, o.dy + 3)
+        ..lineTo(o.dx, o.dy + r + 6);
+      c.drawPath(
+          p,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.4
+            ..color = Colors.black54);
+      c.drawPath(
+          p,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = on ? 2 : 1.6
+            ..color = on ? accent : Colors.white);
+      final t = TextPainter(
+          text: TextSpan(
+              text: '${i + 1}',
+              style: TextStyle(
+                  color: on ? accent : Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  shadows: const [Shadow(blurRadius: 3)])),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      final left = o.dx + r + 24 > s.width;
+      t.paint(c, Offset(left ? o.dx - r - 6 - t.width : o.dx + r + 4, o.dy - r - 6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(CameraPainter old) => true;
+}

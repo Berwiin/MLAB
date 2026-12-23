@@ -12,6 +12,7 @@ import 'package:dithr/engine/looks.dart';
 import 'package:dithr/engine/frame.dart';
 import 'package:dithr/engine/pipeline.dart';
 import 'package:dithr/media/media.dart';
+import 'package:dithr/ui/camera_page.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_screen.dart';
 import 'package:dithr/ui/export_sheet.dart';
@@ -529,6 +530,67 @@ Future<void> _run() async {
       check((r.frame - fr).abs() <= 1 && r.colorsOk, 'snimek $fr: ${r.frame} ${r.colors}');
     }
     return '${v.w}x${v.h}, ${v.durationMs} ms, ${res.join(' ')}, ${(45000 / ms).toStringAsFixed(1)} snimku za sekundu';
+  }, timeout: 180);
+
+  await step('fotak', () async {
+    if (isDesktop) return 'jen na telefonu';
+    final key = GlobalKey<CameraPageState>();
+    _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => CameraPage(key: key)));
+    Future<void> until(bool Function() f, String what, [int s = 30]) async {
+      for (var i = 0; i < s * 10; i++) {
+        if (f()) return;
+        await _wait(100);
+      }
+      throw Exception('$what: ${key.currentState?.fail}');
+    }
+
+    await until(() => key.currentState != null && (key.currentState!.view.live != null || key.currentState!.fail != null), 'zadny obraz');
+    final c = key.currentState!;
+    if (c.fail != null) {
+      await shot('30_fotak_neni');
+      final f = c.fail!;
+      _nav.currentState!.pop();
+      // simulator iPhonu fotak nema
+      check(Platform.isIOS && f.code == 'none', 'fotak: ${f.code} $f');
+      return 'bez fotaku: $f';
+    }
+    final raw = '${c.view.live!.width}x${c.view.live!.height}';
+    await _wait(2500);
+    final rawFps = c.liveFps;
+    await shot('30_fotak');
+    c.setFx(0, 'neon');
+    c.setFx(1, 'vhs');
+    await _wait(4000);
+    final fxFps = c.liveFps;
+    final small = '${c.view.live!.width}x${c.view.live!.height}';
+    await c.setGhost(await asset('photo.jpg'));
+    c.edit(() {
+      c.panel = 2;
+      c.setup.grid = 5;
+      c.setup.points = [const Offset(0.3, 0.3), const Offset(0.7, 0.62)];
+    });
+    await _wait(800);
+    await shot('31_fotak_overlay');
+    c.setZoom(2);
+    c.setEv(1);
+    c.focusAt(const Offset(0.4, 0.6));
+    c.toggleLock();
+    await _wait(800);
+    c.shoot();
+    await until(() => c.shots.isNotEmpty && !c.shots.last.busy, 'fotka', 90);
+    check(c.shots.last.error == null, 'fotka: ${c.shots.last.error}');
+    final done = await compute(decodeToFrame, DecodeJob(await File(c.shots.last.file!).readAsBytes(), 0));
+    final src = await compute(decodeToFrame, DecodeJob(await File(c.shots.last.original).readAsBytes(), 0));
+    check((done.w / done.h - src.w / src.h).abs() < 0.02, 'pomer stran ${done.w}x${done.h} z ${src.w}x${src.h}');
+    c.flip();
+    await _wait(3000);
+    check(c.fail == null, 'predni: ${c.fail}');
+    c.openShots();
+    await _wait(1500);
+    await shot('32_fotak_fotky');
+    _nav.currentState!.popUntil((r) => r.isFirst);
+    await _wait(800);
+    return 'obraz $raw ${rawFps.toStringAsFixed(1)} fps, s efekty $small ${fxFps.toStringAsFixed(1)} fps, fotka ${src.w}x${src.h} > ${done.w}x${done.h}';
   }, timeout: 180);
 
   await _write(true);

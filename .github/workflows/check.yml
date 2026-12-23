@@ -90,6 +90,7 @@ jobs:
           profile: ${{ matrix.api < 28 && 'Nexus 5X' || 'pixel_6' }}
           ram-size: ${{ matrix.api < 28 && '2048M' || '4096M' }}
           disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash selftest/run_android.sh
       - if: always()
         name: Vysledky do vetve check-android

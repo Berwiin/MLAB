@@ -1,0 +1,26 @@
+group = 'cz.m.live_camera'
+version = '1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'cz.m.live_camera'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    def camerax = '1.4.2'
+    implementation "androidx.camera:camera-core:$camerax"
+    implementation "androidx.camera:camera-camera2:$camerax"
+    implementation "androidx.camera:camera-lifecycle:$camerax"
+    implementation 'androidx.lifecycle:lifecycle-runtime:2.8.7'
+}

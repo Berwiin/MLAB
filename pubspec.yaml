@@ -19,6 +19,8 @@ dependencies:
   wakelock_plus: ^1.2.8
   video_frames: # snimky z videa pres system, na Windows i MP4
     path: plugins/video_frames
+  live_camera: # fotak s zivymi efekty (iOS, Android)
+    path: plugins/live_camera
   subject_mask:
     path: plugins/subject_mask
 

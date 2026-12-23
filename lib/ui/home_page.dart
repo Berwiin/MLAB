@@ -1,9 +1,12 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../engine/pipeline.dart';
+import 'camera_page.dart';
 import 'desk.dart';
 import 'lang.dart';
 import 'editor_page.dart';
@@ -47,6 +50,14 @@ class _HomePageState extends State<HomePage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EditorPage(m)));
     await m.closeSource();
   }
+
+  /// Fotak MLAB. Vyfocena fotka jde z nej rovnou otevrit v editoru i s efekty.
+  Future<void> _openCamera() => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CameraPage(
+          onEdit: (int tool, Uint8List bytes, Params? p) => _openEditor(tool, () async {
+                await m.loadImage(bytes);
+                if (p != null && m.error == null) m.setParams(p.clone());
+              }))));
 
   Future<void> _toolMenu(int tool) async {
     final def = kTools[tool];
@@ -135,7 +146,9 @@ class _HomePageState extends State<HomePage> {
     if (deskUi) return ListenableBuilder(listenable: m, builder: (context, _) => _deskBuild(context));
     return Scaffold(
       backgroundColor: _bg,
+      bottomNavigationBar: _CameraBar(_openCamera),
       body: SafeArea(
+        bottom: false,
         child: ListenableBuilder(
           listenable: m,
           builder: (context, _) {
@@ -222,6 +235,56 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+/// Spodni lista s fotakem.
+class _CameraBar extends StatelessWidget {
+  final VoidCallback onTap;
+  const _CameraBar(this.onTap);
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Material(
+            color: _card,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              key: const ValueKey('camera'),
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Container(
+                height: 76,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24, width: 1)),
+                child: const Row(children: [
+                  ShutterIcon(size: 52),
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('FOŤÁK',
+                              style: TextStyle(
+                                  color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 3)),
+                          SizedBox(height: 2),
+                          Text('Živé efekty, overlay, body a mřížky',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Colors.white54, fontSize: 12)),
+                        ]),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _ToolTile extends StatelessWidget {

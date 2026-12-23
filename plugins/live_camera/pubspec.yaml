@@ -1,0 +1,21 @@
+name: live_camera
+description: Fotak pro MLAB. Male snimky pro zivy nahled s efekty, fotka v plnem rozliseni, zamek expozice.
+version: 0.1.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: cz.m.live_camera
+        pluginClass: LiveCameraPlugin
+      ios:
+        pluginClass: LiveCameraPlugin
