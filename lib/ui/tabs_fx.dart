@@ -676,7 +676,7 @@ class _DirRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 8),
         SizedBox(
           width: 4 * 36 + 3 * 4,
           child: Wrap(spacing: 4, runSpacing: 4, children: [
