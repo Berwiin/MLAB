@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'style.dart';
+
 /// Mrizky do hledacku. Poradi se uklada, nove pridavat na konec.
 const List<String> kGridNames = [
   'Bez mřížky',
@@ -374,6 +376,7 @@ class CameraPainter extends CustomPainter {
               style: TextStyle(
                   color: on ? accent : Colors.white,
                   fontSize: 11,
+                  fontFamily: platformFont('Helvetica Neue'),
                   fontWeight: FontWeight.w800,
                   shadows: const [Shadow(blurRadius: 3)])),
           textDirection: TextDirection.ltr)

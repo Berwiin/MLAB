@@ -57,6 +57,7 @@ void main() {
   late Directory tmp;
   final calls = <String>[];
   var turn = 0;
+  Uint8List? scene; // zivy obraz pro ukazky do README, 600 x 800
 
   setUpAll(() async {
     final root = Platform.environment['FLUTTER_ROOT'];
@@ -100,6 +101,7 @@ void main() {
         case 'open':
           return {'minZoom': 0.5, 'maxZoom': 15.0, 'flash': true, 'minEv': -3.0, 'maxEv': 3.0, 'hasFront': true};
         case 'grab':
+          if (scene != null) return {'w': 600, 'h': 800, 'rgba': Uint8List.fromList(scene!), 'turn': 0, 'roll': 0.3};
           return {'w': 360, 'h': 480, 'rgba': Uint8List.fromList(live), 'turn': turn, 'roll': turn * 90 + 4.0};
         case 'capture':
           File((c.arguments as Map)['path'] as String).writeAsBytesSync(img.encodeJpg(house(900, 1200, 0.03)));
@@ -284,6 +286,60 @@ void main() {
     expect(again.setup.grid, 5);
     expect(again.setup.points.length, 2);
     expect(again.view.ghost, isNotNull);
+    await close(t);
+  });
+
+  testWidgets('ukazky fotaku do README', (t) async {
+    langEn = true;
+    img.Image crop(String n, double x, double zoom) {
+      final im = img.decodeJpg(File('showcase/photos/$n.jpg').readAsBytesSync())!;
+      final h = (im.height / zoom).round(), w = h * 3 ~/ 4;
+      return img.copyResize(img.copyCrop(im, x: ((im.width - w) * x).round(), y: (im.height - h) ~/ 2, width: w, height: h),
+          width: 600, height: 800, interpolation: img.Interpolation.average);
+    }
+
+    Uint8List live(img.Image i) => i.convert(numChannels: 4).getBytes(order: img.ChannelOrder.rgba);
+    scene = live(crop('city', 0.53, 1.12));
+    final c = await open(t, const Size(430, 932));
+    await t.runAsync(() => c.setGhost(Uint8List.fromList(img.encodeJpg(crop('city', 0.5, 1), quality: 95))));
+    c.edit(() {
+      c.panel = 2;
+      c.setup
+        ..grid = 0
+        ..ghostOpacity = 0.45
+        ..points = [const Offset(0.5, 0.545), const Offset(0.28, 0.3), const Offset(0.76, 0.36)];
+    });
+    await run(t, 500);
+    await shot(t, 'readme_2');
+    await t.runAsync(c.clearGhost);
+    c.edit(() {
+      c.panel = 1;
+      c.setup.points = [];
+    });
+    scene = live(crop('car', 0.5, 1));
+    c.setFx(0, 'neon');
+    await run(t, 1500);
+    await shot(t, 'readme_0');
+    scene = live(crop('valley', 0.62, 1));
+    c.edit(() {
+      c.panel = 0;
+      c.setup
+        ..fx = [null, null, null]
+        ..tool = 2
+        ..look = 1;
+    });
+    await run(t, 1500);
+    await shot(t, 'readme_1');
+    c.edit(() {
+      c.panel = 4;
+      c.setup
+        ..tool = -1
+        ..grid = 5
+        ..level = true;
+    });
+    await run(t, 700);
+    await shot(t, 'readme_3');
+    scene = null;
     await close(t);
   });
 
