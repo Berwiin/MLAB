@@ -688,6 +688,10 @@ class EditorModel extends ChangeNotifier {
   }
 
   void _setPreview(ui.Image? img, int w, int h) {
+    if (_gone) {
+      img?.dispose();
+      return;
+    }
     final old = previewImage;
     previewImage = img;
     previewW = w;
@@ -1653,6 +1657,7 @@ class EditorModel extends ChangeNotifier {
     filmTick.dispose();
     _worker.dispose();
     previewImage?.dispose();
+    previewImage = null;
     loopTick.dispose();
     super.dispose();
   }

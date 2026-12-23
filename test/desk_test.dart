@@ -201,8 +201,12 @@ void main() {
             if (e.key == 'bezne' && i == (tool == 0 ? 0 : 1)) await shot(t, 'editor_${tool}_${video ? 'video' : 'foto'}');
           }
           // efekt v pravem panelu
-          m.change((x) => x.fx.add(FxItem(tool == 0 ? 'slices' : 'fscan')..params['dir'] = video ? 45 : 90), instant: true);
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+          await t.runAsync(() async {
+            m.change((x) => x.fx.add(FxItem(tool == 0 ? 'slices' : 'fscan')..params['dir'] = video ? 45 : 90), instant: true);
+            for (var i = 0; i < 100 && m.busy; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+          });
           await settle(t);
           showFxSheet(t.element(find.byType(EditorPage)), m, 0);
           await settle(t);
