@@ -117,7 +117,7 @@ English and Czech. The language follows your system and can be switched on the h
 * Automatic subject selection works on the iPhone (Apple Vision). Elsewhere you paint the subject with a brush.
 * HEIC photos need Android 9 or newer.
 * Videos from an iPhone (HEVC) need the HEVC Video Extensions from the Microsoft Store on some Windows computers.
-* A script starts the app on all four systems (iPhone simulator, Android emulator, Mac, Windows) and walks through photos, effects, video and exports.
+* A script starts the app on all four systems (iPhone simulator, emulators from Android 7 to 16, Mac, Windows) and walks through photos, effects, video and exports.
 
 ## Build it yourself
 

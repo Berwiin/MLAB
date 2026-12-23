@@ -324,7 +324,7 @@ Future<void> _run() async {
         colorsOk = colorsOk && r.colorsOk;
       }
       final info = 'snimky ${diffs.join(' ')}, barvy $colors';
-      check(worst <= (oldAndroid ? 2 : 1), 'spatny snimek: $info');
+      check(worst <= 1, 'spatny snimek: $info');
       check(colorsOk, 'spatne barvy: $info');
       return info;
     });
@@ -390,8 +390,7 @@ Future<void> _run() async {
       final f = await grabVideoFrame(mp4!.path, ((fr + 0.5) * 1000 / 30).round(), 640);
       final r = readFrame(f!);
       res.add('$fr>${r.frame}');
-      // Android 7 a 8 nectou edit list, cas je posunuty o dva snimky
-      check((r.frame - fr).abs() <= (oldAndroid ? 3 : 1), 'spatny snimek ${res.join(' ')}');
+      check((r.frame - fr).abs() <= 1, 'spatny snimek ${res.join(' ')}');
       check(r.colorsOk, 'spatne barvy ${r.colors}');
     }
     return '${await mp4!.length()} B, ${v.w}x${v.h}, ${v.durationMs} ms, ${res.join(' ')}';

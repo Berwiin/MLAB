@@ -49,6 +49,7 @@ class Decoder {
     private Raw ahead; // prvni snimek po nem
     private Raw spare;
     private int out = -1;
+    private final long base; // cas prvniho snimku
     boolean first = true; // jeste nevydal zadny snimek
     // pro zaznam, kdyz se neco nepovede
     private long seekedTo;
@@ -80,6 +81,7 @@ class Decoder {
             int transfer = get(f, MediaFormat.KEY_COLOR_TRANSFER, 0);
             hdr = transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084;
             readColor(f);
+            base = Build.VERSION.SDK_INT < 30 ? firstTime() : 0;
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             if (hdr && Build.VERSION.SDK_INT >= 31) {
                 f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
@@ -112,6 +114,19 @@ class Decoder {
             bt601 = std == MediaFormat.COLOR_STANDARD_BT601_PAL || std == MediaFormat.COLOR_STANDARD_BT601_NTSC;
         }
         full = get(f, MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL;
+    }
+
+    /** Starsi Android nectou edit list a cely obraz je posunuty o par snimku: zjisti, kdy zacina prvni. */
+    private long firstTime() {
+        long t = Long.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            long s = extractor.getSampleTime();
+            if (s < 0) break;
+            t = Math.min(t, s);
+            if (!extractor.advance()) break;
+        }
+        extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+        return t <= 200000 ? t : 0;
     }
 
     private void seek(long us) {
@@ -189,12 +204,13 @@ class Decoder {
     }
 
     /** Skok, pro ktery je potreba otevrit dekoder znovu. */
-    boolean mustReopen(long us) {
-        return OLD && fed && jumps(us);
+    boolean mustReopen(long time) {
+        return OLD && fed && jumps(time + base);
     }
 
     /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). Null = zustalo HDR. */
-    byte[] frame(long us, int w, int h) throws IOException {
+    byte[] frame(long time, int w, int h) throws IOException {
+        long us = time + base;
         if (jumps(us)) seek(us);
         if (!advance(us, OLD)) {
             // mezera mezi snimky delsi nez KEEP_US: znovu a nic nepreskakovat
