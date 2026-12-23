@@ -1,0 +1,32 @@
+name: Opakovat build
+
+# GitHub obcas nema volny Mac a ulohu po 15 minutach zrusi. To neni chyba aplikace,
+# takze se nedokoncena cast vydani pusti znovu. Skutecne chyby se neopakuji.
+on:
+  workflow_run:
+    workflows: ['Build MLAB']
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 20
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[]|"\(.name) \(.conclusion) \(.id)"' | tee jobs.txt
+          if grep -q ' failure ' jobs.txt; then echo "Skutecna chyba, neopakuje se"; exit 0; fi
+          J=$(awk '$2 == "cancelled" { print $3; exit }' jobs.txt)
+          [ -z "$J" ] && exit 0
+          if gh api "repos/$REPO/check-runs/$J/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+            sleep 60
+            gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs"
+            echo "Pusteno znovu"
+          fi
