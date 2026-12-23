@@ -34,6 +34,21 @@ jobs:
       - if: always()
         run: bash selftest/publish.sh layout ${{ github.token }}
 
+  bench:
+    if: contains(inputs.only, 'bench')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: |
+          mkdir -p out
+          dart compile exe tool/bench.dart -o bench
+          ./bench "$(ls showcase/photos/*.jpg | head -1)" out | tee out/bench.txt
+      - if: always()
+        run: bash selftest/publish.sh bench ${{ github.token }}
+
   android:
     if: inputs.only == '' || contains(inputs.only, 'android')
     runs-on: ubuntu-latest
