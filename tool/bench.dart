@@ -70,3 +70,4 @@ void main(List<String> a) {
     run('fx_${d.id}', film()..fx = [fxWith(d.id, {}, move: true)]);
   }
 }
+
