@@ -1,0 +1,89 @@
+flutter: SELFTEST start domovska obrazovka
+flutter: SELFTEST OK   domovska obrazovka 1132 ms okno 1024x653, dokumenty /Users/runner/Library/Containers/cz.m.lab/Data/Documents
+flutter: SELFTEST start otevrit photo.jpg
+flutter: SELFTEST OK   otevrit photo.jpg 467 ms 900x1350
+flutter: SELFTEST start otevrit photo.png
+flutter: SELFTEST OK   otevrit photo.png 218 ms 900x900
+flutter: SELFTEST start otevrit photo.webp
+flutter: SELFTEST OK   otevrit photo.webp 146 ms 900x600
+flutter: SELFTEST start otevrit photo.heic
+flutter: SELFTEST OK   otevrit photo.heic 503 ms 900x1350
+flutter: SELFTEST start DITHR fotka
+flutter: SELFTEST OK   DITHR fotka 5682 ms 900x1350
+flutter: SELFTEST start DITHR vsechny efekty
+flutter: SELFTEST OK   DITHR vsechny efekty 5370 ms 61 efektu
+flutter: SELFTEST start DITHR text a ikona
+flutter: SELFTEST OK   DITHR text a ikona 374 ms 
+flutter: SELFTEST start GRAIN fotka
+flutter: SELFTEST OK   GRAIN fotka 5767 ms 900x1350
+flutter: SELFTEST start GRAIN vsechny efekty
+flutter: SELFTEST OK   GRAIN vsechny efekty 11432 ms 61 efektu
+flutter: SELFTEST start GRAIN vsechny filtry
+flutter: SELFTEST OK   GRAIN vsechny filtry 4963 ms 32 filtru
+flutter: SELFTEST start GRAIN text a ikona
+flutter: SELFTEST OK   GRAIN text a ikona 378 ms 
+flutter: SELFTEST start INFRA fotka
+flutter: SELFTEST OK   INFRA fotka 5801 ms 900x1350
+flutter: SELFTEST start INFRA vsechny efekty
+flutter: SELFTEST OK   INFRA vsechny efekty 10895 ms 61 efektu
+flutter: SELFTEST start INFRA vsechny filtry
+flutter: SELFTEST OK   INFRA vsechny filtry 2992 ms 18 filtru
+flutter: SELFTEST start INFRA text a ikona
+flutter: SELFTEST OK   INFRA text a ikona 370 ms 
+flutter: SELFTEST start FILM fotka
+flutter: SELFTEST OK   FILM fotka 5683 ms 900x1350
+flutter: SELFTEST start FILM vsechny efekty
+flutter: SELFTEST OK   FILM vsechny efekty 11164 ms 61 efektu
+flutter: SELFTEST start FILM vsechny filtry
+flutter: SELFTEST OK   FILM vsechny filtry 8995 ms 57 filtru
+flutter: SELFTEST start FILM text a ikona
+flutter: SELFTEST OK   FILM text a ikona 385 ms 
+flutter: SELFTEST start AI vyber objektu
+flutter: SELFTEST OK   AI vyber objektu 0 ms Automatický výběr objektu je zatím jen na iPhonu. Jinde ho vyber ručně štětcem.
+flutter: SELFTEST start export PNG a JPG
+flutter: SELFTEST OK   export PNG a JPG 206 ms PNG 59902 B, JPG 678475 B
+flutter: SELFTEST start export GIF z animace
+flutter: SELFTEST OK   export GIF z animace 219 ms 120432 B
+flutter: SELFTEST start video h264.mp4 otevreni
+flutter: SELFTEST OK   video h264.mp4 otevreni 357 ms 640x360, 5000 ms, 30.00 fps
+flutter: SELFTEST start video h264.mp4 snimky
+flutter: SELFTEST OK   video h264.mp4 snimky 1797 ms snimky 0>0 10>10 75>75 7>7 145>145 50>50 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[220, 30, 30] G[30, 201, 29] B[30, 31, 221] W[226, 226, 226]
+flutter: SELFTEST start video portrait.mp4 otevreni
+flutter: SELFTEST OK   video portrait.mp4 otevreni 259 ms 360x640, 4000 ms, 30.00 fps
+flutter: SELFTEST start video portrait.mp4 snimky
+flutter: SELFTEST OK   video portrait.mp4 snimky 1700 ms snimky 0>0 10>10 60>60 7>7 115>115 40>40 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[220, 30, 30] G[30, 201, 29] B[30, 31, 221] W[226, 226, 226]
+flutter: SELFTEST start video hevc8.mp4 otevreni
+flutter: SELFTEST OK   video hevc8.mp4 otevreni 112 ms 640x360, 3000 ms, 30.00 fps
+flutter: SELFTEST start video hevc8.mp4 snimky
+flutter: SELFTEST OK   video hevc8.mp4 snimky 1552 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[220, 30, 30] G[30, 201, 29] B[30, 31, 221] W[226, 226, 226]
+flutter: SELFTEST start video hevc10.mov otevreni
+flutter: SELFTEST OK   video hevc10.mov otevreni 189 ms 640x360, 3000 ms, 30.00 fps
+flutter: SELFTEST start video hevc10.mov snimky
+flutter: SELFTEST OK   video hevc10.mov snimky 1444 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[221, 30, 30] G[30, 200, 30] B[30, 30, 220] W[225, 225, 225]
+flutter: SELFTEST start video pixel.mp4 otevreni
+flutter: SELFTEST OK   video pixel.mp4 otevreni 322 ms 1080x1920, 3000 ms, 30.00 fps
+flutter: SELFTEST start video pixel.mp4 snimky
+flutter: SELFTEST OK   video pixel.mp4 snimky 2870 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[220, 30, 30] G[30, 201, 29] B[30, 31, 221] W[226, 226, 226]
+flutter: SELFTEST start video screen.mp4 otevreni
+flutter: SELFTEST OK   video screen.mp4 otevreni 320 ms 1080x2340, 3000 ms, 30.00 fps
+flutter: SELFTEST start video screen.mp4 snimky
+flutter: SELFTEST OK   video screen.mp4 snimky 3307 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[220, 30, 30] G[30, 201, 29] B[30, 31, 221] W[226, 226, 226]
+flutter: SELFTEST start strih videa
+flutter: SELFTEST OK   strih videa 8193 ms 3 klipy, 6000 ms, 13 nahledu
+flutter: SELFTEST start prehravani strihu
+flutter: SELFTEST OK   prehravani strihu 4415 ms 28.6 snimku za sekundu, nahled 600x338
+flutter: SELFTEST start prehravani FILM 1080 s efekty
+flutter: SELFTEST OK   prehravani FILM 1080 s efekty 9779 ms ukazano 71 za 2,6 s, nahled 326x706, export 1080 7.2 snimku za sekundu
+flutter: SELFTEST start export GIF ze strihu
+flutter: SELFTEST OK   export GIF ze strihu 237 ms 70181 B
+flutter: SELFTEST start export MP4 ze strihu
+flutter: SELFTEST OK   export MP4 ze strihu 428 ms 10439 B, 640x360, 2000 ms, 5>5 30>30 55>55
+flutter: SELFTEST start okno exportu
+flutter: SELFTEST OK   okno exportu 966 ms 
+flutter: SELFTEST start obrazovka exportu
+flutter: SELFTEST OK   obrazovka exportu 3473 ms 847613 B
+flutter: SELFTEST start historie
+flutter: SELFTEST OK   historie 740 ms 17 polozek
+flutter: SELFTEST start export MP4 1080 na vysku
+flutter: SELFTEST OK   export MP4 1080 na vysku 2597 ms 1080x2340, 1500 ms, 3>3 20>20 41>41, 21.9 snimku za sekundu
+flutter: SELFTEST DONE
