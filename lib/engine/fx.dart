@@ -5,6 +5,7 @@ import 'fx_basic.dart';
 import 'fx_film.dart';
 import 'fx_glitch.dart';
 import 'fx_more.dart';
+import 'fx_power.dart';
 import 'mask.dart';
 import 'fx_util.dart';
 
@@ -18,7 +19,7 @@ class ParamSpec {
   const ParamSpec(this.key, this.label, this.min, this.max, this.def, {this.divisions});
 
   /// Volba ano nebo ne.
-  bool get isToggle => min == 0 && max == 1 && divisions == 1;
+  bool get isToggle => min == 0 && max == 1 && divisions == 1 && key != 'variant';
 }
 
 class FxDef {
@@ -181,6 +182,45 @@ final List<FxDef> kFx = [
     ParamSpec('vertical', 'Svisle', 0, 1, 0, divisions: 1),
     _dir,
   ], fxStretch),
+  // ----- z M-POWERPLAY-FX -----
+  FxDef('lens', 'Čočka', 'Optika', const [
+    ParamSpec('variant', 'Druh', 0, 5, 0, divisions: 5),
+    ParamSpec('amount', 'Síla', 0, 1, 0.6),
+  ], fxLens),
+  FxDef('kaleido', 'Kaleidoskop', 'Optika', const [
+    ParamSpec('variant', 'Druh', 0, 6, 2, divisions: 6),
+    ParamSpec('size', 'Velikost', 0.4, 2, 1),
+    ParamSpec('angle', 'Úhel', 0, 360, 0),
+    ParamSpec('speed', 'Rychlost', 0, 4, 0.5),
+  ], fxKaleido),
+  FxDef('mosaic', 'Mozaika', 'Kresba', const [
+    ParamSpec('variant', 'Druh', 0, 6, 1, divisions: 6),
+    ParamSpec('size', 'Velikost', 8, 80, 24),
+    ParamSpec('gap', 'Šířka mezery', 0, 1, 0.4),
+  ], fxMosaic),
+  FxDef('neon', 'Neon', 'Kresba', const [
+    ParamSpec('variant', 'Druh', 0, 4, 0, divisions: 4),
+    ParamSpec('amount', 'Síla', 0, 1, 0.6),
+  ], fxNeon),
+  FxDef('sketch', 'Kresba', 'Kresba', const [
+    ParamSpec('variant', 'Druh', 0, 3, 0, divisions: 3),
+    ParamSpec('amount', 'Síla', 0, 1, 0.5),
+  ], fxSketch),
+  FxDef('thermal', 'Termokamera', 'Barva', const [
+    ParamSpec('variant', 'Druh', 0, 3, 0, divisions: 3),
+    ParamSpec('amount', 'Síla', 0, 1, 1),
+  ], fxThermal),
+  FxDef('acid', 'Kyselina', 'Barva', const [
+    ParamSpec('amount', 'Síla', 0, 1, 0.5),
+    ParamSpec('speed', 'Rychlost', 0, 4, 1),
+  ], fxAcid),
+  FxDef('anaglyph', '3D brýle', 'Retro', const [
+    ParamSpec('variant', 'Druh', 0, 1, 0, divisions: 1),
+    ParamSpec('amount', 'Síla', 0, 1, 0.4),
+  ], fxAnaglyph),
+  FxDef('signal', 'Slabý signál', 'Retro', const [
+    ParamSpec('amount', 'Síla', 0, 1, 0.5),
+  ], fxWeakSignal),
   // ----- filmove efekty (GRAIN, INFRA, FILM) -----
   FxDef('fgrain', 'Filmové zrno', 'Film', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.35),
@@ -286,7 +326,7 @@ bool fxInKind(FxDef d, String kind) {
     case 'glitch':
       return d.group == 'Glitch';
     case 'film':
-      return const ['Film', 'Světlo', 'Optika', 'Barva', 'Video'].contains(d.group) || d.id == 'grain';
+      return const ['Film', 'Světlo', 'Optika', 'Barva', 'Kresba', 'Video'].contains(d.group) || d.id == 'grain';
     case 'texture':
       return d.group == 'Textura filmu' || d.id == 'static' || d.id == 'interlace';
     default:

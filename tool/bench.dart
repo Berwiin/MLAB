@@ -60,6 +60,12 @@ void main(List<String> a) {
     run('look2_$i', Params(tool: 2, pixelSize: 1)..look = i);
     run('v_look2_$i', Params(tool: 2, pixelSize: 1)..look = i, video: true);
   }
+  for (final id in ['lens', 'kaleido', 'mosaic', 'neon', 'sketch', 'thermal', 'anaglyph']) {
+    final n = fxById(id).params.first.max.round();
+    for (var v = 0; v <= n; v++) {
+      run('st_${id}_$v', film()..fx = [fxWith(id, {'variant': v.toDouble()}, move: true)]);
+    }
+  }
   for (final d in kFx) {
     run('fx_${d.id}', film()..fx = [fxWith(d.id, {}, move: true)]);
   }

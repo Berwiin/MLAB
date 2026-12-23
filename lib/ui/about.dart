@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../engine/fx_film.dart' show kBorderNames, kPaperNames;
+import '../engine/fx_power.dart';
 import 'desk.dart';
 import 'lang.dart';
 import 'style.dart';
@@ -58,6 +59,15 @@ const Map<String, String> kFxAbout = {
   'fscan': 'Jemné pruhy a šum jako ze starého skeneru.',
   'overscan': 'Zaoblené tmavé okraje jako u staré televize nebo projekce.',
   'banding': 'Široké pruhy jasu jako u slabého signálu.',
+  'lens': 'Rybí oko, dveřní kukátko, vyboulení, štípnutí, vír nebo pohled pod vodou.',
+  'kaleido': 'Zrcadla kolem středu, dlaždice nebo tunel. Ve videu se otáčí.',
+  'mosaic': 'Obraz složený z tvarů: šestiúhelníky, trojúhelníky, cihly, LED stěna a další.',
+  'neon': 'Z obrazu zůstanou jen svítící hrany.',
+  'sketch': 'Překreslí obraz tužkou, křídou, jako technický plán nebo komiks.',
+  'thermal': 'Barva podle jasu: termokamera, noční vidění, rentgen nebo žár.',
+  'acid': 'Barvy protékají obrazem podle jasu. Ve videu se přelévají.',
+  'anaglyph': 'Obraz pro 3D brýle s barevnými skly.',
+  'signal': 'Vlnění, šum a duha jako z analogové kamery, která ztrácí signál.',
   'mag': 'Tiskový rastr z drobných bodů jako v časopise.',
 };
 
@@ -90,6 +100,17 @@ List<String>? paramNames(String fx, String key) {
   if (fx == 'date' && key == 'color') return const ['Oranžová', 'Červená', 'Žlutá', 'Bílá'];
   if (fx == 'date' && key == 'corner') return const ['Vlevo nahoře', 'Vpravo nahoře', 'Vpravo dole', 'Vlevo dole'];
   if (fx == 'mirror' && key == 'mode') return const ['Vodorovně', 'Svisle', '4×'];
+  if (key == 'variant') {
+    return const {
+      'lens': kLensNames,
+      'kaleido': kKaleidoNames,
+      'mosaic': kMosaicNames,
+      'neon': kNeonNames,
+      'sketch': kSketchNames,
+      'thermal': kThermalNames,
+      'anaglyph': k3dNames,
+    }[fx];
+  }
   return null;
 }
 

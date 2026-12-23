@@ -498,9 +498,12 @@ Future<void> _run() async {
   await step('historie', () async {
     await m.closeSource();
     check(m.history.isNotEmpty, 'historie je prazdna');
-    final v = m.history.firstWhere((e) => e.isVideo);
-    await m.openHistory(v);
-    await settle(m);
+    // nejnovejsi video je z mereni prehravani, strih ma to pred nim
+    for (final v in m.history.where((e) => e.isVideo).take(3).toList()) {
+      await m.openHistory(v);
+      await settle(m);
+      if (m.clips.length == 3) break;
+    }
     check(m.clips.length == 3, 'strih se z historie nenacetl: ${m.clips.length}');
     await m.closeSource();
     return '${m.history.length} polozek';

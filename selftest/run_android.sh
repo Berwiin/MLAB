@@ -12,6 +12,8 @@ for i in $(seq 1 180); do
   A logcat -d -s flutter > out/run.txt 2>/dev/null
   grep -q "SELFTEST DONE" out/run.txt && break
   [ $((i % 12)) = 0 ] && { echo "[$((i * 5)) s] $(grep SELFTEST out/run.txt | tail -1 | cut -c1-160)"; }
+  # cerstvy emulator obcas spusteni prehlizi: zkusit znovu
+  [ $i -le 60 ] && [ $((i % 4)) = 0 ] && ! grep -q SELFTEST out/run.txt && [ -z "$(A shell 'ps -A 2>/dev/null || ps' | grep cz.m.lab)" ] && { echo "znovu spoustim"; A shell am start -n cz.m.lab/.MainActivity || A shell monkey -p cz.m.lab -c android.intent.category.LAUNCHER 1 >/dev/null; continue; }
   [ $i -gt 8 ] && [ -z "$(A shell 'ps -A 2>/dev/null || ps' | grep cz.m.lab)" ] && { echo "APLIKACE SPADLA"; break; }
 done
 timeout 60 adb exec-out screencap -p > out/screen.png

@@ -134,22 +134,13 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
     CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
     CVPixelBufferLockBaseAddress(pb, [])
     if let base = CVPixelBufferGetBaseAddress(pb) {
-      let stride = CVPixelBufferGetBytesPerRow(pb), w = encW, h = encH
-      let dst = base.assumingMemoryBound(to: UInt8.self)
       data.withUnsafeBytes { raw in
-        let src = raw.bindMemory(to: UInt8.self).baseAddress!
-        for y in 0..<h {
-          var s = src + y * w * 4
-          var d = dst + y * stride
-          for _ in 0..<w {
-            d[0] = s[2]
-            d[1] = s[1]
-            d[2] = s[0]
-            d[3] = 255
-            s += 4
-            d += 4
-          }
-        }
+        var src = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: raw.baseAddress!), height: vImagePixelCount(encH),
+                                width: vImagePixelCount(encW), rowBytes: encW * 4)
+        var dst = vImage_Buffer(data: base, height: vImagePixelCount(encH), width: vImagePixelCount(encW),
+                                rowBytes: CVPixelBufferGetBytesPerRow(pb))
+        let order: [UInt8] = [2, 1, 0, 3]
+        vImagePermuteChannels_ARGB8888(&src, &dst, order, vImage_Flags(kvImageNoFlags))
       }
     }
     CVPixelBufferUnlockBaseAddress(pb, [])
