@@ -195,6 +195,11 @@ Future<void> _run() async {
       m.activeTool = 0;
       await m.loadImage(await asset(f));
       if (Platform.isWindows && f == 'photo.heic' && m.error != null) return 'bez rozsireni HEIF: ${m.error}';
+      // HEIC umi Android az od verze 9
+      if (Platform.isAndroid && f == 'photo.heic' && RegExp(r'(^| )[78]\.').hasMatch(Platform.operatingSystemVersion)) {
+        check(m.error != null || m.previewImage != null, 'bez obrazku i bez hlasky');
+        return 'stary Android, hlaska: ${m.error}';
+      }
       await settle(m);
       if (f == 'photo.jpg') {
         check(m.previewH > m.previewW, 'EXIF otoceni se nepouzilo');

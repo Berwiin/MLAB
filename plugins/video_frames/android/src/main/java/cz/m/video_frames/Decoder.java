@@ -11,6 +11,7 @@ import android.os.SystemClock;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /**
  * Plynule dekodovani pres MediaCodec: jdouci snimky za sebou neotviraji dekoder znovu,
@@ -214,11 +215,11 @@ class Decoder {
 
     private Raw copy(long us) throws IOException {
         Image img = codec.getOutputImage(out);
-        if (img == null) throw new IOException("Snímek z videa se nepodařilo načíst");
+        Raw r = spare != null ? spare : new Raw();
+        spare = null;
+        r.us = us;
+        if (img == null) return copyBuffer(r);
         try {
-            Raw r = spare != null ? spare : new Raw();
-            spare = null;
-            r.us = us;
             r.crop = img.getCropRect();
             r.format = img.getFormat();
             Image.Plane[] p = img.getPlanes();
@@ -231,6 +232,43 @@ class Decoder {
         } finally {
             img.close();
         }
+    }
+
+    /** Starsi telefony (Android 7) nevraci Image: roviny se vyberou z buferu podle vystupniho formatu. */
+    private Raw copyBuffer(Raw r) throws IOException {
+        ByteBuffer b = codec.getOutputBuffer(out);
+        MediaFormat f = codec.getOutputFormat(out);
+        int color = get(f, MediaFormat.KEY_COLOR_FORMAT, 0);
+        int w = get(f, MediaFormat.KEY_WIDTH, width), h = get(f, MediaFormat.KEY_HEIGHT, height);
+        int stride = Math.max(w, get(f, "stride", w)), slice = Math.max(h, get(f, "slice-height", h));
+        boolean planar = color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar;
+        boolean semi = color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+                || color == 0x7FA30C04; // QCOM NV12
+        if (b == null || (!planar && !semi)) throw new IOException("Formát snímku " + color);
+        b.position(info.offset);
+        b.limit(info.offset + info.size);
+        byte[] a = new byte[info.size];
+        b.get(a);
+        int ys = stride * slice, cs = (stride + 1) / 2, ch = (slice + 1) / 2;
+        if (a.length < ys + (planar ? cs * ch + cs * (h / 2) : stride * (h / 2))) {
+            // nektere kodeky hlasi zarovnani, ktere v buferu neni
+            stride = w;
+            slice = h;
+            ys = w * h;
+            cs = (w + 1) / 2;
+            ch = (h + 1) / 2;
+        }
+        r.format = 0;
+        r.crop = new Rect(get(f, "crop-left", 0), get(f, "crop-top", 0), get(f, "crop-right", width - 1) + 1, get(f, "crop-bottom", height - 1) + 1);
+        r.data[0] = a;
+        r.row[0] = stride;
+        r.step[0] = 1;
+        int u = ys, v = planar ? ys + cs * ch : ys + 1;
+        r.data[1] = Arrays.copyOfRange(a, u, a.length);
+        r.data[2] = Arrays.copyOfRange(a, v, a.length);
+        r.row[1] = r.row[2] = planar ? cs : stride;
+        r.step[1] = r.step[2] = planar ? 1 : 2;
+        return r;
     }
 
     private static byte[] bytes(ByteBuffer b, byte[] old) {
