@@ -179,11 +179,24 @@ class Decoder {
         return !hdr || (!stays && Build.VERSION.SDK_INT >= 31);
     }
 
+    /** Pred Androidem 9 extractor v rozjetem videu neumi spolehlive skocit jinam. */
+    private static final boolean OLD = Build.VERSION.SDK_INT < 28;
+
+    /** Na tenhle cas uz nejde dojet dopredu. */
+    private boolean jumps(long us) {
+        if (cur == null && ahead == null) return true;
+        return cur != null ? us < cur.us || us > cur.us + 1500000 : us > ahead.us + 1500000;
+    }
+
+    /** Skok, pro ktery je potreba otevrit dekoder znovu. */
+    boolean mustReopen(long us) {
+        return OLD && fed && jumps(us);
+    }
+
     /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). Null = zustalo HDR. */
     byte[] frame(long us, int w, int h) throws IOException {
-        long at = cur != null ? cur.us : (ahead != null ? ahead.us : Long.MAX_VALUE);
-        if (us < at || us > at + 1500000) seek(us);
-        if (!advance(us, false)) {
+        if (jumps(us)) seek(us);
+        if (!advance(us, OLD)) {
             // mezera mezi snimky delsi nez KEEP_US: znovu a nic nepreskakovat
             seek(us);
             advance(us, true);

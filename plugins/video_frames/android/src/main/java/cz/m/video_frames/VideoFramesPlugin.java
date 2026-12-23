@@ -168,6 +168,7 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         // kdyz dekoder selze, otevre se jednou znovu, a teprve potom prevezme praci pomaly retriever
         for (int i = 0; i < 2 && !decoderFailed; i++) {
             try {
+                if (decoder != null && decoder.mustReopen(us)) closeDecoder();
                 if (decoder == null) decoder = new Decoder(p, rotation);
                 if (!decoder.usable()) break;
                 byte[] a = decoder.frame(us, w, h);
