@@ -1,0 +1,44 @@
+name: Ukázky do README
+
+# Fotky a drift ze slozky showcase projdou enginem (Linux) a opravdovou aplikaci (Windows).
+# Vysledky jsou ve vetvich check-showcase a check-demo, do docs/img je sklada showcase/build.py.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'engine nebo app, prazdne = oboje'
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  engine:
+    if: inputs.only == '' || inputs.only == 'engine'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p drift && ffmpeg -loglevel error -i showcase/drift.mp4 drift/%04d.png; ls drift | wc -l
+      - run: flutter test showcase/render_test.dart
+      - run: bash selftest/publish.sh showcase "${{ github.token }}"
+
+  app:
+    if: inputs.only == '' || inputs.only == 'app'
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    env:
+      MLAB_TARGET: showcase/demo_app.dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: sed -i 's#^    - assets/icon/icon.png#    - assets/icon/icon.png\n    - showcase/photos/\n    - showcase/drift.mp4#' pubspec.yaml
+      - run: bash ci/windows.sh
+      - run: bash selftest/run_windows.sh
+      - if: always()
+        run: bash selftest/publish.sh demo "${{ github.token }}"

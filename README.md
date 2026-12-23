@@ -53,6 +53,12 @@ Jazyk se nastaví podle systému, přepneš ho vpravo nahoře na úvodní obrazo
 * **Windows a videa z iPhonu:** formát HEVC potřebuje z Microsoft Store Rozšíření pro video HEVC. Většina počítačů s Windows 11 ho už má.
 * Písma textových vrstev se na Androidu a Windows nahradí nejbližšími systémovými.
 
+## Podpoř projekt
+
+<p align="center"><a href="https://ko-fi.com/martinfilip"><img src="docs/img/kofi.svg" width="760" alt="This project runs on coffee. Support it on Ko-fi, ko-fi.com/martinfilip"></a></p>
+
+A star on GitHub helps too.
+
 ## Nová verze
 
 Zvedni číslo ve `pubspec.yaml` a v záložce **Actions** spusť workflow **Build MLAB** (Run workflow). Soubory se objeví v Releases. Stejně funguje i tag `v*`.
