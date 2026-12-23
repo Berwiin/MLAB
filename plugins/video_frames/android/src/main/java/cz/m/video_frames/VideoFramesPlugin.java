@@ -165,17 +165,19 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         int w = Math.max(2, (int) Math.round(width * k));
         int h = Math.max(2, (int) Math.round(height * k));
         long us = Math.max(0, ms) * 1000L;
-        if (!decoderFailed) {
+        // kdyz dekoder selze, otevre se jednou znovu, a teprve potom prevezme praci pomaly retriever
+        for (int i = 0; i < 2 && !decoderFailed; i++) {
             try {
                 if (decoder == null) decoder = new Decoder(p, rotation);
-                if (decoder.usable()) {
-                    byte[] a = decoder.frame(us, w, h);
-                    if (a != null) return picture(w, h, a);
-                }
+                if (!decoder.usable()) break;
+                byte[] a = decoder.frame(us, w, h);
+                if (a != null) return picture(w, h, a);
+                break;
             } catch (Exception e) {
                 android.util.Log.w("MLAB", "MediaCodec: " + e);
+                boolean fresh = decoder == null || decoder.first;
                 closeDecoder();
-                decoderFailed = true;
+                if (fresh || i > 0) decoderFailed = true;
             }
         }
         Bitmap b = grab(us, w, h);

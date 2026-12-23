@@ -49,6 +49,11 @@ class Decoder {
     private Raw ahead; // prvni snimek po nem
     private Raw spare;
     private int out = -1;
+    boolean first = true; // jeste nevydal zadny snimek
+    // pro zaznam, kdyz se neco nepovede
+    private long seekedTo;
+    private int samples;
+    private int outputs;
     private boolean inputDone;
     private boolean outputDone;
     private boolean bt601;
@@ -111,6 +116,11 @@ class Decoder {
 
     private void seek(long us) {
         extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+        // stary Android pred prvnim klicovym snimkem nenajde nic
+        if (extractor.getSampleTime() < 0) extractor.seekTo(us, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+        if (extractor.getSampleTime() < 0) extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+        seekedTo = extractor.getSampleTime();
+        samples = outputs = 0;
         // Flush pred prvnim vystupem zahodi hlavicku videa (SPS a PPS) a dekoder pak ceka donekonecna:
         // cerstvy dekoder se nechava byt, rozjety bez vystupu se nastartuje znovu.
         if (fed) {
@@ -142,6 +152,7 @@ class Decoder {
                         codec.queueInputBuffer(in, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inputDone = true;
                     } else {
+                        samples++;
                         codec.queueInputBuffer(in, 0, n, extractor.getSampleTime(), 0);
                         extractor.advance();
                     }
@@ -154,6 +165,7 @@ class Decoder {
                 known = true;
                 if (hdr && get(f, MediaFormat.KEY_COLOR_TRANSFER, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) hdr = false;
             } else if (out >= 0) {
+                outputs++;
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true;
                 if (info.size > 0) return true;
                 codec.releaseOutputBuffer(out, false);
@@ -177,11 +189,15 @@ class Decoder {
             advance(us, true);
         }
         Raw r = cur != null ? cur : ahead; // pred prvnim snimkem se ukaze prvni
-        if (r == null) throw new IOException("Snímek z videa se nepodařilo načíst");
+        if (r == null) {
+            throw new IOException("zadny snimek v " + us + ", skok na " + seekedTo + ", vstup " + samples + ", vystup " + outputs
+                    + ", velikost " + info.size + ", format " + codec.getOutputFormat());
+        }
         if (hdr) {
             stays = true;
             return null;
         }
+        first = false;
         return convert(r, w, h);
     }
 

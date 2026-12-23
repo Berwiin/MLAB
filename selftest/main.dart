@@ -32,6 +32,9 @@ final report = <Map<String, Object?>>[];
 final flutterErrors = <String>[];
 late Directory outDir;
 
+/// Android 7 a 8: bez HEIC a s omezenym dekoderem v emulatoru.
+final oldAndroid = Platform.isAndroid && RegExp(r'(^| )[78]\.').hasMatch(Platform.operatingSystemVersion);
+
 void main() {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -196,7 +199,7 @@ Future<void> _run() async {
       await m.loadImage(await asset(f));
       if (Platform.isWindows && f == 'photo.heic' && m.error != null) return 'bez rozsireni HEIF: ${m.error}';
       // HEIC umi Android az od verze 9
-      if (Platform.isAndroid && f == 'photo.heic' && RegExp(r'(^| )[78]\.').hasMatch(Platform.operatingSystemVersion)) {
+      if (oldAndroid && f == 'photo.heic') {
         check(m.error != null || m.previewImage != null, 'bez obrazku i bez hlasky');
         return 'stary Android, hlaska: ${m.error}';
       }
@@ -295,6 +298,7 @@ Future<void> _run() async {
       if (Platform.isAndroid && file == 'hevc10.mov' && m.error != null) {
         return 'emulator neumi 10bitove HEVC, hlaska: ${m.error}';
       }
+      if (oldAndroid && file == 'screen.mp4' && m.error != null) return 'emulator Androidu 7 neumi vysku 2340, hlaska: ${m.error}';
       check(m.error == null, 'chyba: ${m.error}');
       check(m.video != null, 'video se neotevrelo');
       final v = m.video!;
@@ -304,7 +308,7 @@ Future<void> _run() async {
       return '${v.w}x${v.h}, ${v.durationMs} ms';
     });
     await step('video $file snimky', () async {
-      if (!Platform.isMacOS && !Platform.isIOS && hevc && m.video == null) return 'preskoceno, chybi kodek';
+      if (!Platform.isMacOS && !Platform.isIOS && (hevc || oldAndroid) && m.video == null) return 'preskoceno, chybi kodek';
       final v = m.video!;
       final diffs = <String>[];
       var worst = 0;
@@ -421,6 +425,7 @@ Future<void> _run() async {
 
   await step('export MP4 1080 na vysku', () async {
     m.activeTool = 3;
+    if (oldAndroid) return 'preskoceno';
     await m.loadVideo(await assetFile('screen.mp4'));
     await settle(m);
     final p = Params(tool: 3, pixelSize: 1)..clips = [for (final c in m.clips) c.copy()];
