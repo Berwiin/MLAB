@@ -81,7 +81,7 @@ class Decoder {
             int transfer = get(f, MediaFormat.KEY_COLOR_TRANSFER, 0);
             hdr = transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084;
             readColor(f);
-            base = Build.VERSION.SDK_INT < 30 ? firstTime() : 0;
+            base = Build.VERSION.SDK_INT < 30 ? firstTime(path) : 0;
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             if (hdr && Build.VERSION.SDK_INT >= 31) {
                 f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
@@ -117,16 +117,31 @@ class Decoder {
     }
 
     /** Starsi Android nectou edit list a cely obraz je posunuty o par snimku: zjisti, kdy zacina prvni. */
-    private long firstTime() {
-        long t = Long.MAX_VALUE;
-        for (int i = 0; i < 8; i++) {
-            long s = extractor.getSampleTime();
-            if (s < 0) break;
-            t = Math.min(t, s);
-            if (!extractor.advance()) break;
+    private static long firstTime(String path) {
+        // vlastni extractor: Android 7 se v tom hlavnim uz nedokaze vratit na zacatek
+        MediaExtractor e = new MediaExtractor();
+        try {
+            e.setDataSource(path);
+            for (int i = 0; i < e.getTrackCount(); i++) {
+                String mime = e.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) {
+                    e.selectTrack(i);
+                    break;
+                }
+            }
+            long t = Long.MAX_VALUE;
+            for (int i = 0; i < 8; i++) {
+                long s = e.getSampleTime();
+                if (s < 0) break;
+                t = Math.min(t, s);
+                if (!e.advance()) break;
+            }
+            return t <= 200000 ? t : 0;
+        } catch (IOException | RuntimeException x) {
+            return 0;
+        } finally {
+            e.release();
         }
-        extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
-        return t <= 200000 ? t : 0;
     }
 
     private void seek(long us) {
