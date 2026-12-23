@@ -43,6 +43,14 @@ Vyber paletu, přidej glitch, otoč ho libovolným směrem, porovnej s originál
 
 ![FILM](docs/img/film.jpg)
 
+## Foťák s živými efekty
+
+![Neon, infračervený film, overlay a zlatá spirála ve foťáku](docs/img/camera.png)
+
+Na iPhonu a Androidu běží všechny nástroje rovnou v hledáčku: libovolný vzhled a k tomu až tři efekty najednou, včetně čočky, kaleidoskopu, mozaiky, neonu, kresby, termokamery a slabého signálu z [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Tahem do strany je měníš, fotka se uloží v plném rozlišení.
+
+**Připravený na hyperlapsy.** Libovolná fotka zůstane průhledně v obraze a další snímek podle ní přesně srovnáš. Pomůžou vlastní body s lupou, 13 mřížek, vodováha, režim rozdílu a zámek ostrosti, expozice a barev.
+
 ## Efekty do všech směrů
 
 <p align="center"><img src="docs/img/rotate.webp" width="860" alt="Posun pruhů a pixel sort se otáčejí dokola"></p>
@@ -53,7 +61,7 @@ Vyber paletu, přidej glitch, otoč ho libovolným směrem, porovnej s originál
 
 <p align="center"><img src="docs/img/video.webp" width="100%" alt="Rozdělení, přesun a duplikace klipů na časové ose"></p>
 
-Časová osa ve stylu DaVinci Resolve ve všech čtyřech nástrojích: rozdělit, oříznout, přesunout, duplikovat, pozpátku, rychlost 0,25× až 4×. Celý střih jde ven jako MP4 nebo GIF.
+Časová osa ve stylu DaVinci Resolve ve všech čtyřech nástrojích: rozdělit, oříznout, přesunout, duplikovat, pozpátku, rychlost 0,25× až 4×. Celý střih jde ven jako MP4 nebo GIF. Přehrávání jede přes lehké proxy a všechna jádra procesoru, export zůstává v plné kvalitě až 4K a drží snímkovou frekvenci videa.
 
 ## Pixely, které tečou
 

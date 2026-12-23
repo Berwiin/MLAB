@@ -43,17 +43,25 @@ Pick a palette, add a glitch, turn it to any direction, compare with the origina
 
 ![FILM](docs/img/film.jpg)
 
+## A camera with live effects
+
+![Neon, infrared, overlay and golden spiral in the camera](docs/img/camera.png)
+
+On iPhone and Android the labs run right in the viewfinder: any look plus up to three effects at once, including the lens, kaleidoscope, mosaic, neon, sketch, thermal and weak signal effects from [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Swipe to change them, the photo is saved in full resolution.
+
+**Made for hyperlapses.** Keep any photo as a see-through overlay and line up the next shot exactly. Your own points with a magnifier, 13 grids, a level, a difference mode and a lock for focus, exposure and colours help you hit the same spot every time.
+
 ## Effects in every direction
 
 <p align="center"><img src="docs/img/rotate.webp" width="860" alt="Strip shift and pixel sort turning around the whole circle"></p>
 
-17 directional effects can be turned to any angle: down, up, sideways or diagonally. 52 effects in total, each with its own mask, strength and modulators that move it in time.
+17 directional effects can be turned to any angle: down, up, sideways or diagonally. 61 effects in total, each with its own mask, strength and modulators that move it in time.
 
 ## Cut a video
 
 <p align="center"><img src="docs/img/video.webp" width="100%" alt="Splitting, moving and duplicating clips on the timeline"></p>
 
-A timeline in the style of DaVinci Resolve in all four labs: split, trim, move, duplicate, reverse, speed from 0.25× to 4×. The whole cut goes out as MP4 or GIF.
+A timeline in the style of DaVinci Resolve in all four labs: split, trim, move, duplicate, reverse, speed from 0.25× to 4×. The whole cut goes out as MP4 or GIF. Playback runs on a light proxy and every core of the processor, the export stays in full quality up to 4K and keeps the frame rate of your video.
 
 ## Pixels that melt
 
