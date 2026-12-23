@@ -108,7 +108,7 @@ void main() {
               fx: [fxWith('slices', {'count': 22, 'amount': 60, 'dir': a})]), 600));
       await write('rot_sort_$n', RenderJob(city.rgba, city.w, city.h,
           Params(algo: algoIndex('Floyd Steinberg'), palette: pal('Sunset'), pixelSize: 3, exposure: 0.3,
-              fx: [fxWith('sort', {'amount': 0.7, 'low': 0.38, 'high': 0.95, 'dir': a})]), 600));
+              fx: [fxWith('sort', {'amount': 0.4, 'low': 0.1, 'high': 1, 'dir': a})]), 600));
     }
     // stekani pixelu
     final car = src['car']!;

@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dithr/engine/fx.dart';
 import 'package:dithr/engine/timeline.dart';
 import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
@@ -11,6 +12,7 @@ import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
 import 'package:dithr/ui/model.dart';
 import 'package:dithr/ui/style.dart';
+import 'package:dithr/ui/tabs_fx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -115,6 +117,51 @@ void main() {
       });
       await t.pump(const Duration(seconds: 3));
       expect(left, isEmpty);
+    });
+  }
+
+  for (final desk in [false, true]) {
+    testWidgets('nastaveni vsech efektu${desk ? ' na pocitaci' : ''}: volby ano/ne jsou prepinace', (t) async {
+      deskOverride = desk;
+      size(t, desk ? const Size(1360, 2400) : const Size(375, 2400));
+      late EditorModel m;
+      await t.runAsync(() async {
+        m = EditorModel();
+        m.activeTool = 0;
+        await m.loadImage(photo());
+      });
+      m.showHoldHint = false;
+      St.apply(0);
+      await t.pumpWidget(MaterialApp(theme: St.theme(), home: EditorPage(m)));
+      await t.pump(const Duration(milliseconds: 300));
+      for (final d in kFx) {
+        m.p.fx = [FxItem(d.id)];
+        showFxSheet(t.element(find.byType(EditorPage)), m, 0);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(t.takeException(), isNull, reason: d.id);
+        for (final s in d.params.where((s) => s.isToggle)) {
+          final before = m.p.fx[0].params[s.key]!;
+          await t.ensureVisible(find.text(s.label).last);
+          await t.tap(find.text(s.label).last);
+          await t.pump(const Duration(milliseconds: 100));
+          expect(m.p.fx[0].params[s.key], before == 0 ? 1 : 0, reason: '${d.id} ${s.key}');
+        }
+        if (desk) {
+          Inspector.close();
+        } else {
+          Navigator.of(t.element(find.byType(EditorPage))).pop();
+        }
+        await t.pump(const Duration(milliseconds: 50));
+        await t.pump(const Duration(milliseconds: 500));
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 3));
+      await t.runAsync(() async {
+        m.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await t.pump(const Duration(seconds: 3));
     });
   }
 

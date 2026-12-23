@@ -16,6 +16,9 @@ class ParamSpec {
   final double def;
   final int? divisions;
   const ParamSpec(this.key, this.label, this.min, this.max, this.def, {this.divisions});
+
+  /// Volba ano nebo ne.
+  bool get isToggle => min == 0 && max == 1 && divisions == 1;
 }
 
 class FxDef {
@@ -117,7 +120,7 @@ final List<FxDef> kFx = [
     ParamSpec('y', 'Střed svisle', 0, 1, 0.5),
   ], fxSpinBlur),
   FxDef('mirror', 'Zrcadlo', 'Optika', const [
-    ParamSpec('mode', 'Vodorovně, svisle, 4×', 0, 2, 0, divisions: 2),
+    ParamSpec('mode', 'Druh zrcadla', 0, 2, 0, divisions: 2),
     _dir,
   ], fxMirror),
   FxDef('tint', 'Tónování', 'Barva', const [

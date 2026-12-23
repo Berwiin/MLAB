@@ -89,7 +89,7 @@ List<String>? paramNames(String fx, String key) {
   if (fx == 'date' && key == 'format') return const ["28 4 '98", "'98 4 28", '28.04.1998', '1998 04 28'];
   if (fx == 'date' && key == 'color') return const ['Oranžová', 'Červená', 'Žlutá', 'Bílá'];
   if (fx == 'date' && key == 'corner') return const ['Vlevo nahoře', 'Vpravo nahoře', 'Vpravo dole', 'Vlevo dole'];
-  if ((key == 'vertical' && fx != 'chshift') || key == 'fit' || (fx == 'fgrain' && key == 'color')) return const ['Ne', 'Ano'];
+  if (fx == 'mirror' && key == 'mode') return const ['Vodorovně', 'Svisle', '4×'];
   return null;
 }
 

@@ -498,7 +498,7 @@ const Map<String, String> kEnglish = {
   "Střed svisle": "Centre vertically",
   "Rotační rozmazání": "Spin blur",
   "Zrcadlo": "Mirror",
-  "Vodorovně, svisle, 4×": "Horizontal, vertical, 4×",
+  "Druh zrcadla": "Mirror type",
   "Tónování": "Tint",
   "Odbarvení": "Desaturate",
   "Posterizace": "Posterize",

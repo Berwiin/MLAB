@@ -527,6 +527,40 @@ class _ParamRow extends StatelessWidget {
     final mod = it.mods[spec.key];
     final s = spec;
     final span = s.max - s.min;
+    final value = it.params[s.key] ?? s.def;
+    // volba ano/ne je prepinac, vyber z pojmenovanych moznosti jsou tlacitka
+    if (mod == null && s.isToggle) {
+      void flip() => m.change((x) => x.fx[index].params[s.key] = value >= 0.5 ? 0 : 1, instant: true);
+      return InkWell(
+        onTap: flip,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(child: Text(s.label, style: const TextStyle(fontSize: 13))),
+            Switch(value: value >= 0.5, onChanged: (_) => flip()),
+          ]),
+        ),
+      );
+    }
+    final names = paramNames(it.id, s.key);
+    if (mod == null && names != null) {
+      final cur = clampInt(value.round(), 0, names.length - 1);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.label, style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (var i = 0; i < names.length; i++)
+              PixelToggle(
+                label: names[i],
+                selected: i == cur,
+                onTap: () => m.change((x) => x.fx[index].params[s.key] = i.toDouble(), instant: true),
+              ),
+          ]),
+        ]),
+      );
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(
@@ -536,14 +570,6 @@ class _ParamRow extends StatelessWidget {
               LSlider(s.label, it.params[s.key] ?? s.def, s.min, s.max,
                   (v) => m.change((x) => x.fx[index].params[s.key] = v),
                   divisions: s.divisions, decimals: span > 20 ? 0 : 2),
-              if (paramNames(it.id, s.key) != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 4),
-                  child: Text(
-                      paramNames(it.id, s.key)![clampInt((it.params[s.key] ?? s.def).round(), 0,
-                          paramNames(it.id, s.key)!.length - 1)],
-                      style: TextStyle(fontSize: 12, color: St.t70)),
-                ),
             ]),
           ),
         ),
@@ -651,7 +677,8 @@ class _DirRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 14),
-        Expanded(
+        SizedBox(
+          width: 4 * 36 + 3 * 4,
           child: Wrap(spacing: 4, runSpacing: 4, children: [
             for (var i = 0; i < 8; i++)
               Tooltip(
