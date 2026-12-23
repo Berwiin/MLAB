@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_quick_video_encoder/flutter_quick_video_encoder.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_frames/video_frames.dart';
@@ -210,8 +209,6 @@ Future<File> exportMp4({
   final dir = await tempDir();
   final path = '${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.mp4';
   var started = false;
-  // Kodek ocekava i zvukovou stopu, proto posilame ticho.
-  final silence = Uint8List((44100 * 2 / fps).round());
   try {
     for (var i = 0; i < frames; i++) {
       if (cancelled()) throw ExportCancelled();
@@ -220,46 +217,27 @@ Future<File> exportMp4({
         started = true;
         await _mp4Start(path, f, fps);
       }
-      await _mp4Frame(f, silence);
+      await SystemMp4.addFrame(f.rgba);
       onProgress((i + 1) / frames);
     }
   } catch (e) {
     if (started) {
       try {
-        await _mp4Finish();
+        await SystemMp4.finish();
       } catch (_) {}
     }
     rethrow;
   }
-  await _mp4Finish();
+  await SystemMp4.finish();
   return File(path);
 }
 
-Future<void> _mp4Start(String path, Frame f, int fps) {
-  final bitrate = clampInt((f.w * f.h * fps * 0.2).round(), 1000000, 30000000);
-  if (!Platform.isAndroid) {
-    return SystemMp4.start(path: path, width: f.w, height: f.h, fps: fps, bitrate: bitrate);
-  }
-  return FlutterQuickVideoEncoder.setup(
+Future<void> _mp4Start(String path, Frame f, int fps) => SystemMp4.start(
+    path: path,
     width: f.w,
     height: f.h,
     fps: fps,
-    videoBitrate: bitrate,
-    profileLevel: ProfileLevel.highAutoLevel,
-    audioChannels: 1,
-    audioBitrate: 64000,
-    sampleRate: 44100,
-    filepath: path,
-  );
-}
-
-Future<void> _mp4Frame(Frame f, Uint8List silence) async {
-  if (!Platform.isAndroid) return SystemMp4.addFrame(f.rgba);
-  await FlutterQuickVideoEncoder.appendVideoFrame(f.rgba);
-  await FlutterQuickVideoEncoder.appendAudioFrame(silence);
-}
-
-Future<void> _mp4Finish() => !Platform.isAndroid ? SystemMp4.finish() : FlutterQuickVideoEncoder.finish();
+    bitrate: clampInt((f.w * f.h * fps * 0.2).round(), 1000000, 30000000));
 
 Future<File> exportPng(Uint8List bytes) async {
   final dir = await tempDir();

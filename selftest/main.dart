@@ -276,12 +276,15 @@ Future<void> _run() async {
   });
 
   // video
-  final videos = [('h264.mp4', 640, 360, 150), ('portrait.mp4', 360, 640, 120), ('hevc8.mp4', 640, 360, 90), ('hevc10.mov', 640, 360, 90)];
+  final videos = [('h264.mp4', 640, 360, 150), ('portrait.mp4', 360, 640, 120), ('hevc8.mp4', 640, 360, 90), ('hevc10.mov', 640, 360, 90),
+    // jako z Pixelu (HEVC ulozene na lezato s otocenim) a nahravka obrazovky s vyskou mimo nasobky 16
+    ('pixel.mp4', 1080, 1920, 90), ('screen.mp4', 1080, 2340, 90)];
   for (final (file, w, h, n) in videos) {
+    final hevc = file.startsWith('hevc') || file == 'pixel.mp4';
     await step('video $file otevreni', () async {
       m.activeTool = 0;
       await m.loadVideo(await assetFile(file));
-      if (Platform.isWindows && file.startsWith('hevc') && (m.error ?? '').contains('HEVC')) {
+      if (Platform.isWindows && hevc && (m.error ?? '').contains('HEVC')) {
         return 'bez kodeku HEVC srozumitelna hlaska: ${m.error}';
       }
       if (Platform.isAndroid && file == 'hevc10.mov' && m.error != null) {
@@ -296,7 +299,7 @@ Future<void> _run() async {
       return '${v.w}x${v.h}, ${v.durationMs} ms';
     });
     await step('video $file snimky', () async {
-      if (!Platform.isMacOS && !Platform.isIOS && file.startsWith('hevc') && m.video == null) return 'preskoceno, chybi kodek';
+      if (!Platform.isMacOS && !Platform.isIOS && hevc && m.video == null) return 'preskoceno, chybi kodek';
       final v = m.video!;
       final diffs = <String>[];
       var worst = 0;
@@ -391,6 +394,26 @@ Future<void> _run() async {
     await _wait(400);
     return null;
   });
+  await step('export MP4 1080 na vysku', () async {
+    m.activeTool = 3;
+    await m.loadVideo(await assetFile('screen.mp4'));
+    await settle(m);
+    final p = Params(tool: 3, pixelSize: 1)..clips = [for (final c in m.clips) c.copy()];
+    final sw = Stopwatch()..start();
+    final f = await exportMp4(
+        source: m.exportSource(1080, startMs: 0), params: p, frames: 45, fps: 30, outW: 1080, onProgress: (_) {}, cancelled: () => false);
+    final ms = sw.elapsedMilliseconds;
+    final v = await probeVideo(f.path);
+    check(v.w == 1080 && v.h == 2340, 'rozmery ${v.w}x${v.h}');
+    final res = <String>[];
+    for (final fr in [3, 20, 41]) {
+      final x = await grabVideoFrame(f.path, ((fr + 0.5) * 1000 / 30).round(), 640);
+      final r = readFrame(x!);
+      res.add('$fr>${r.frame}');
+      check((r.frame - fr).abs() <= 1 && r.colorsOk, 'snimek $fr: ${r.frame} ${r.colors}');
+    }
+    return '${v.w}x${v.h}, ${v.durationMs} ms, ${res.join(' ')}, ${(45000 / ms).toStringAsFixed(1)} snimku za sekundu';
+  }, timeout: 180);
   if (!Platform.isMacOS) {
     // na macOS v CI by cekalo na potvrzeni pristupu k Fotkam
     await step('ulozit do galerie', () async {

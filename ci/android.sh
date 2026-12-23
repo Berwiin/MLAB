@@ -13,7 +13,7 @@ MF=android/app/src/main/AndroidManifest.xml
 perl -pi -e 's/android:label="[^"]*"/android:label="MLAB"/' "$MF"
 grep -q 'WRITE_EXTERNAL_STORAGE' "$MF" || perl -0pi -e 's/<application/<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <application android:requestLegacyExternalStorage="true"/' "$MF"
 
-# starsi pluginy (flutter_quick_video_encoder) maji moc nizke compileSdk: vsem knihovnam nastavit 36
+# starsi pluginy maji moc nizke compileSdk: vsem knihovnam nastavit 36
 RG=android/build.gradle.kts
 if [ -f "$RG" ] && ! grep -q 'MLAB_COMPILE_SDK' "$RG"; then
   BLOCK='// MLAB_COMPILE_SDK

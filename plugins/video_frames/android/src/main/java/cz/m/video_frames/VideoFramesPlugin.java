@@ -1,6 +1,7 @@
 package cz.m.video_frames;
 
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
 import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.os.Handler;
@@ -34,6 +35,8 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     private int durationMs;
     private Decoder decoder;
     private boolean decoderFailed;
+    private int rotation;
+    private Encoder encoder;
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
@@ -45,7 +48,11 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
-        worker.execute(this::close);
+        worker.execute(() -> {
+            close();
+            if (encoder != null) encoder.cancel();
+            encoder = null;
+        });
         worker.shutdown();
     }
 
@@ -69,6 +76,33 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
                         close();
                         out = null;
                         break;
+                    case "encStart": {
+                        if (encoder != null) encoder.cancel();
+                        encoder = null;
+                        Number ew = call.argument("w"), eh = call.argument("h"), ef = call.argument("fps"), eb = call.argument("bitrate");
+                        encoder = new Encoder(call.argument("path"), ew.intValue(), eh.intValue(), ef.intValue(), eb.intValue());
+                        out = null;
+                        break;
+                    }
+                    case "encFrame":
+                        if (encoder == null) throw new Exception("MP4 se nepodařilo vytvořit");
+                        try {
+                            encoder.frame(call.argument("rgba"));
+                        } catch (Exception e) {
+                            encoder.cancel();
+                            encoder = null;
+                            android.util.Log.w("MLAB", "enkoder: " + e);
+                            throw new Exception("Snímek se nepodařilo uložit do MP4");
+                        }
+                        out = null;
+                        break;
+                    case "encFinish": {
+                        Encoder e = encoder;
+                        encoder = null;
+                        if (e != null) e.finish();
+                        out = null;
+                        break;
+                    }
                     default:
                         main.post(result::notImplemented);
                         return;
@@ -105,8 +139,8 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         width = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
         height = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
         durationMs = meta(MediaMetadataRetriever.METADATA_KEY_DURATION);
-        int rot = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-        if (rot == 90 || rot == 270) {
+        rotation = ((meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 360) + 360) % 360;
+        if (rotation == 90 || rotation == 270) {
             int t = width;
             width = height;
             height = t;
@@ -133,8 +167,11 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         long us = Math.max(0, ms) * 1000L;
         if (!decoderFailed) {
             try {
-                if (decoder == null) decoder = new Decoder(p);
-                if (!decoder.hdr) return picture(w, h, decoder.frame(us, w, h));
+                if (decoder == null) decoder = new Decoder(p, rotation);
+                if (decoder.usable()) {
+                    byte[] a = decoder.frame(us, w, h);
+                    if (a != null) return picture(w, h, a);
+                }
             } catch (Exception e) {
                 android.util.Log.w("MLAB", "MediaCodec: " + e);
                 closeDecoder();
@@ -142,8 +179,16 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
             }
         }
         Bitmap b = grab(us, w, h);
-        if (b == null && decoder != null) return picture(w, h, decoder.frame(us, w, h));
         if (b == null) throw new Exception("Snímek z videa se nepodařilo načíst");
+        // nektere telefony vrati snimek neotoceny: nejdriv otocit, nikdy ho jen nenatahnout
+        boolean wide = b.getWidth() > b.getHeight();
+        if (b.getWidth() != b.getHeight() && w != h && wide != (w > h)) {
+            Matrix m = new Matrix();
+            m.postRotate(rotation == 0 ? 90 : rotation);
+            Bitmap c = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (c != b) b.recycle();
+            b = c;
+        }
         if (b.getWidth() != w || b.getHeight() != h) {
             Bitmap c = Bitmap.createScaledBitmap(b, w, h, true);
             if (c != b) b.recycle();

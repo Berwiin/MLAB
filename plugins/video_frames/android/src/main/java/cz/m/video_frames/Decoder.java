@@ -6,6 +6,7 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.SystemClock;
 
 import java.io.IOException;
@@ -24,7 +25,9 @@ class Decoder {
     final int width;
     final int height;
     final int rotation;
-    final boolean hdr;
+    /** HDR video, ktere telefon neumi rovnou prevest na bezny jas. */
+    boolean hdr;
+    private boolean known; // vystupni format uz dekoder oznamil
 
     private int cur = -1;
     private long curUs = -1;
@@ -35,7 +38,7 @@ class Decoder {
     private boolean bt601;
     private boolean full;
 
-    Decoder(String path) throws IOException {
+    Decoder(String path, int rot) throws IOException {
         MediaFormat f = null;
         MediaCodec c = null;
         try {
@@ -52,11 +55,14 @@ class Decoder {
             if (f == null) throw new IOException("Video nemá obrazovou stopu nebo ho systém neumí přehrát");
             width = f.getInteger(MediaFormat.KEY_WIDTH);
             height = f.getInteger(MediaFormat.KEY_HEIGHT);
-            rotation = get(f, MediaFormat.KEY_ROTATION, 0);
+            rotation = rot; // stejne otoceni, z jakeho se pocitaji rozmery
             int transfer = get(f, MediaFormat.KEY_COLOR_TRANSFER, 0);
             hdr = transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084;
             readColor(f);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+            if (hdr && Build.VERSION.SDK_INT >= 31) {
+                f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+            }
             c = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
             c.configure(f, null, null, 0);
             c.start();
@@ -117,6 +123,8 @@ class Decoder {
             if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 MediaFormat f = codec.getOutputFormat();
                 if (f.containsKey(MediaFormat.KEY_COLOR_STANDARD)) readColor(f);
+                known = true;
+                if (hdr && get(f, MediaFormat.KEY_COLOR_TRANSFER, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) hdr = false;
             } else if (out >= 0) {
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true;
                 if (info.size > 0) {
@@ -130,7 +138,12 @@ class Decoder {
         return false;
     }
 
-    /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). */
+    /** Ma smysl zkouset frame: bezne video, nebo HDR, u ktereho jeste nevime, jestli ho telefon prevede. */
+    boolean usable() {
+        return !hdr || (!known && Build.VERSION.SDK_INT >= 31);
+    }
+
+    /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). Null = zustalo HDR. */
     byte[] frame(long us, int w, int h) throws IOException {
         if (cur < 0 || us < curUs || us > curUs + 1500000) seek(us);
         while (true) {
@@ -143,6 +156,10 @@ class Decoder {
             if (curUs > us) break; // pred prvnim snimkem
         }
         if (cur < 0) throw new IOException("Snímek z videa se nepodařilo načíst");
+        if (hdr) {
+            known = true;
+            return null;
+        }
         Image img = codec.getOutputImage(cur);
         if (img == null) throw new IOException("Snímek z videa se nepodařilo načíst");
         try {
