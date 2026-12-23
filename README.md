@@ -1,107 +1,144 @@
+<div align="center">
+
 # MLAB
 
-Čtyři fotolaboratoře v jedné aplikaci pro iPhone, Android, macOS a Windows. Česky i anglicky.
-*Four photo labs in one app for iPhone, Android, macOS and Windows. [English below](#english).*
+**Four photo and video labs in one app: dithering, analog film, infrared and film looks.**
+iPhone, Android, macOS and Windows. Free, no account, everything stays on your device.
 
-| Nástroj | Co dělá |
+<img src="docs/img/hero.webp" width="720" alt="A drifting car, the look changes from the original to dithering, film, VHS and Game Boy">
+
+### [Download](https://github.com/Berwiin/MLAB/releases/latest) &nbsp;|&nbsp; [Česky](README.cs.md) &nbsp;|&nbsp; [Install](#download) &nbsp;|&nbsp; [Support](https://ko-fi.com/martinfilip)
+
+</div>
+
+## See it in action
+
+<p align="center"><img src="docs/img/edit.webp" width="100%" alt="Choosing a palette, adding a glitch, turning it to another direction and comparing with the original"></p>
+
+Pick a palette, add a glitch, turn it to any direction, compare with the original, export. Recorded in the real app.
+
+## Four labs
+
+### DITHR
+
+36 algorithms and 40 palettes, from one bit Macintosh to CMYK print. Your own palettes, glitch effects, animation, SVG export.
+
+![DITHR](docs/img/dithr.jpg)
+
+### GRAIN
+
+128 finished edits. Real film grain, halation, dust, scratches, light leaks, paper and frames from negatives to instant photos.
+
+![GRAIN](docs/img/grain.jpg)
+
+### INFRA
+
+18 infrared films that turn leaves red, pink, gold or violet and leave the sky alone.
+
+![INFRA](docs/img/infra.jpg)
+
+### FILM
+
+57 film emulations: negatives, slides, instant, vintage, black and white and cinema. Curves, levels, HSL and a date stamp.
+
+![FILM](docs/img/film.jpg)
+
+## Effects in every direction
+
+<p align="center"><img src="docs/img/rotate.webp" width="860" alt="Strip shift and pixel sort turning around the whole circle"></p>
+
+17 directional effects can be turned to any angle: down, up, sideways or diagonally. 52 effects in total, each with its own mask, strength and modulators that move it in time.
+
+## Cut a video
+
+<p align="center"><img src="docs/img/video.webp" width="100%" alt="Splitting, moving and duplicating clips on the timeline"></p>
+
+A timeline in the style of DaVinci Resolve in all four labs: split, trim, move, duplicate, reverse, speed from 0.25× to 4×. The whole cut goes out as MP4 or GIF.
+
+## Pixels that melt
+
+<table><tr><td width="50%"><img src="docs/img/melt.webp" width="100%" alt="Pixels slowly melting"></td><td>
+
+Nine animations turn a photo into a loop: tremor, pulse, moving pattern, colour cycles, ripples, drops, flowing water and melting that follows skin, hair and clothes.
+
+Export as GIF or MP4.
+
+</td></tr></table>
+
+## Palettes and algorithms
+
+![12 of 40 palettes](docs/img/palettes.png)
+
+![12 of 36 algorithms](docs/img/algorithms.png)
+
+## A real desktop app
+
+<table>
+<tr><td width="50%"><img src="docs/img/desk-dithr.png" alt="DITHR on a computer"></td><td><img src="docs/img/desk-grain.png" alt="GRAIN on a computer"></td></tr>
+<tr><td><img src="docs/img/desk-infra.png" alt="INFRA on a computer"></td><td><img src="docs/img/desk-film.png" alt="FILM on a computer"></td></tr>
+</table>
+
+Tools on the left, picture in the middle, settings on the right, timeline below. Menus, right click, drag and drop, values you can type.
+
+<details><summary><b>Keyboard shortcuts</b></summary>
+
+On a Mac use Command instead of Ctrl.
+
+| Keys | |
 | --- | --- |
-| **DITHR** | Dithering (36 algoritmů, 40 palet), glitch efekty, animace, GIF a video |
-| **GRAIN** | Analogový film: 128 hotových úprav, filtry, zrno, rámečky, papír, prach, text |
-| **INFRA** | Infračervený film: 18 infra filtrů, čistota, zrno, vinětace, datum |
-| **FILM** | Filmové emulace: negativ, diapozitiv, instantní, vintage, ČB, křivky, HSL |
+| Ctrl+O, Ctrl+E | open, export |
+| Ctrl+Z, Ctrl+Shift+Z | undo, redo |
+| Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, fit to window |
+| B, C, H | original, compare, hide panels |
+| Space, arrows | play, step by frame and by cut |
+| Ctrl+B, Ctrl+D, Delete | split clip, duplicate, delete |
 
-Všechny nástroje mají vrstvy (objekt, text, obrázky, retro ikony), masky, křivky, HSL, úrovně, porovnání před a po, seznam úprav, vlastní úpravy a kód úpravy pro sdílení.
+</details>
 
-### Střih videa
+## And the same in your pocket
 
-Časová osa ve stylu DaVinci Resolve ve všech čtyřech nástrojích: rozdělit, ořez tažením, duplikovat, smazat, přesun tažením (na telefonu podržením), rychlost 0,25× až 4×, pozpátku, časový kód, krokování po snímcích a export celého střihu do MP4 nebo GIFu.
+![Five screens on a phone](docs/img/phones.png)
 
-### Počítačová verze
+All four labs also have layers (cut out subject, text, pictures, retro icons), masks, before and after, a list of edits you can remove one by one, your own presets and a code that shares an edit with a friend.
 
-Na Windows a macOS má MLAB vlastní rozložení na šířku: nástroje a seznam vlevo, obrázek uprostřed, nastavení vpravo a časová osa dole. K tomu nabídky, klávesové zkratky, pravé tlačítko a přetahování souborů do okna.
-
-| Zkratka (na Macu Command místo Ctrl) | Co dělá |
-| --- | --- |
-| Ctrl+O, Ctrl+E | Otevřít, exportovat |
-| Ctrl+Z, Ctrl+Shift+Z | Zpět, znovu |
-| Ctrl++, Ctrl+-, Ctrl+0 | Přiblížit, oddálit, přizpůsobit oknu |
-| B, C, H | Původní snímek, porovnání, skrýt panely |
-| Mezerník, šipky | Přehrát, krok po snímku a po střizích |
-| Ctrl+B, Ctrl+D, Delete | Rozdělit klip, duplikovat, smazat |
-
-### Otáčení efektů
-
-Pruhy, posuny, řádky, vlny a další směrové efekty (17 celkem) jdou otočit do libovolného úhlu kolečkem nebo šipkami: shora dolů, zdola nahoru, zprava doleva i šikmo.
-
-## Stažení
-
-Hotové verze jsou v **[Releases](../../releases/latest)**.
-
-| Soubor | Systém | Instalace |
-| --- | --- | --- |
-| `MLAB.ipa` | iPhone a iPad, iOS 15+ | Nahraj do SideStore nebo FlareStore. IPA není podepsaná, podepíše ji instalátor. |
-| `MLAB.apk` | Android 7+ | Otevři soubor v telefonu a povol instalaci z tohoto zdroje. |
-| `MLAB-macOS.dmg` | macOS 13+ | Otevři a přetáhni MLAB do složky Aplikace. Aplikace není notarizovaná: když ji macOS při prvním spuštění odmítne, otevři Nastavení systému, Soukromí a zabezpečení, a dole klikni na Přesto otevřít. |
-| `MLAB-Windows.zip` | Windows 10 a 11 | Rozbal kamkoliv a spusť `MLAB.exe`. Když se ozve SmartScreen: Další informace, Přesto spustit. |
-
-Jazyk se nastaví podle systému, přepneš ho vpravo nahoře na úvodní obrazovce (CZ, EN).
-
-### Rozdíly mezi systémy
-
-* **Automatický výběr objektu (AI)** jen na iPhonu (Apple Vision). Jinde se objekt vybírá ručně štětcem.
-* **Fotoaparát a natáčení** jen na telefonu. Na počítači se fotky a videa otevírají ze souboru a výsledek jde uložit přes Uložit jako.
-* **Windows a videa z iPhonu:** formát HEVC potřebuje z Microsoft Store Rozšíření pro video HEVC. Většina počítačů s Windows 11 ho už má.
-* Písma textových vrstev se na Androidu a Windows nahradí nejbližšími systémovými.
-
-## Podpoř projekt
-
-<p align="center"><a href="https://ko-fi.com/martinfilip"><img src="docs/img/kofi.svg" width="760" alt="This project runs on coffee. Support it on Ko-fi, ko-fi.com/martinfilip"></a></p>
-
-A star on GitHub helps too.
-
-## Nová verze
-
-Zvedni číslo ve `pubspec.yaml` a v záložce **Actions** spusť workflow **Build MLAB** (Run workflow). Soubory se objeví v Releases. Stejně funguje i tag `v*`.
-
-Workflow **Kontrola MLAB** spustí aplikaci opravdu na všech čtyřech systémech (simulátor iPhonu, emulátor Androidu, macOS, Windows), projde fotky, efekty, video, střih i exporty a výsledky se snímky obrazovky uloží do větví `check-ios`, `check-android`, `check-macos` a `check-windows`.
-
-## Lokální build
-
-Potřebuješ [Flutter](https://docs.flutter.dev/get-started/install) (stable).
-
-| Příkaz | Výsledek | Kde |
-| --- | --- | --- |
-| `bash build_ipa.sh` | `MLAB.ipa` | Mac s Xcode |
-| `bash build_apk.sh` | `MLAB.apk` | Mac s Android Studiem |
-| `bash build_macos.sh` | `MLAB-macOS.dmg` | Mac s Xcode |
-| `bash ci/windows.sh` | `MLAB-Windows.zip` | Windows s Visual Studiem (Git Bash) |
-
-Složky `ios`, `android`, `macos` a `windows` v repozitáři nejsou, skripty v `ci/` si je vytvoří a nastaví.
-
-## Struktura
-
-* `lib/engine` výpočty bez Flutteru: dithering, filmové filtry, efekty, textury, křivky, masky, střih
-* `lib/media` dekódování, export (PNG, JPG, GIF, MP4, SVG), vykreslování na pozadí
-* `lib/ui` obrazovky, nástroje a vzhled každého nástroje
-* `lib/l10n.dart` anglický překlad
-* `plugins/video_frames` snímky z videa přes systém (AVFoundation, MediaMetadataRetriever, Media Foundation) a MP4 na Windows
-* `plugins/subject_mask` výběr objektu přes Apple Vision (iOS)
-* `selftest` samokontrola pro workflow Kontrola MLAB
-* `ci` build skripty pro všechny čtyři systémy
-
-## English
-
-Four photo labs in one app: **DITHR** (dithering, glitch, animation), **GRAIN** (analog film), **INFRA** (infrared film) and **FILM** (film emulations), all with layers, masks, curves, HSL and a video timeline with split, trim, duplicate, speed and reverse.
-
-On Windows and macOS MLAB is a proper desktop app: a wide layout with tools on the left, settings on the right and the timeline below, menus, keyboard shortcuts, right click and drag and drop. Directional effects can be rotated to any angle.
-
-Download from **[Releases](../../releases/latest)**:
+## Download
 
 | File | System | How to install |
 | --- | --- | --- |
-| `MLAB.ipa` | iPhone and iPad, iOS 15+ | Sideload with SideStore or FlareStore. |
-| `MLAB.apk` | Android 7+ | Open the file on the phone and allow installing from this source. |
-| `MLAB-macOS.dmg` | macOS 13+ | Open it and drag MLAB to Applications. The app is not notarized: if macOS refuses the first launch, go to System Settings, Privacy & Security, and click Open Anyway. |
-| `MLAB-Windows.zip` | Windows 10 and 11 | Unzip and run `MLAB.exe`. If SmartScreen appears: More info, Run anyway. |
+| [`MLAB-Windows.zip`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-Windows.zip) | Windows 10, 11 | Unzip anywhere and run `MLAB.exe`. If SmartScreen appears: More info, Run anyway. |
+| [`MLAB-macOS.dmg`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-macOS.dmg) | macOS 13+ | Open and drag MLAB to Applications. The app is not notarised: if macOS refuses it, go to System Settings, Privacy & Security and choose Open Anyway. |
+| [`MLAB.apk`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.apk) | Android 7+ | Open the file on your phone and allow installing from this source. |
+| [`MLAB.ipa`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.ipa) | iOS 15+ | Load it into SideStore or FlareStore. The IPA is unsigned, the installer signs it. |
 
-The language follows your system and can be switched at the top right of the home screen (CZ, EN).
+English and Czech. The language follows your system and can be switched on the home screen.
+
+**Good to know**
+
+* Automatic subject selection works on the iPhone (Apple Vision). Elsewhere you paint the subject with a brush.
+* Videos from an iPhone (HEVC) need the HEVC Video Extensions from the Microsoft Store on some Windows computers.
+* A script starts the app on all four systems (iPhone simulator, Android emulator, Mac, Windows) and walks through photos, effects, video and exports.
+
+## Build it yourself
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) (stable).
+
+| Command | Result |
+| --- | --- |
+| `bash build_ipa.sh` | `MLAB.ipa`, Mac with Xcode |
+| `bash build_apk.sh` | `MLAB.apk`, Android SDK |
+| `bash build_macos.sh` | `MLAB-macOS.dmg`, Mac with Xcode |
+| `bash ci/windows.sh` | `MLAB-Windows.zip`, Windows with Visual Studio (Git Bash) |
+
+New version: raise the number in `pubspec.yaml` and run **Build MLAB** in the Actions tab.
+
+`lib/engine` is the maths without Flutter (dithering, film, effects, cuts), `lib/media` decodes and exports, `lib/ui` holds the screens, `plugins/video_frames` reads and writes video with the codecs of the system.
+
+**The pictures on this page** are modelled and rendered for this project ([Blender scripts](showcase/blender)) and then sent through the same engine that runs in the app.
+
+## Support the project
+
+<p align="center"><a href="https://ko-fi.com/martinfilip"><img src="docs/img/kofi.svg" width="760" alt="This project runs on coffee. Support it on Ko-fi, ko-fi.com/martinfilip"></a></p>
+
+<p align="center">Click the picture, scan the code or go to <a href="https://ko-fi.com/martinfilip"><b>ko-fi.com/martinfilip</b></a></p>
+
+<p align="center"><b>⭐ A star on GitHub helps too.</b></p>

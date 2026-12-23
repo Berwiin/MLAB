@@ -52,9 +52,9 @@ Map<String, (String, int, Params)> stills() => {
       'grain_mono': ('city', 1200, film(1, 'MONO 02', [
           fxWith('fgrain', {'amount': 0.5, 'size': 2.4}), fxWith('border', {'variant': 6, 'size': 0.4})])),
       // INFRA
-      'infra_balloon': ('balloon', 1200, film(2, 'Infra 01', [fxWith('fgrain', {'amount': 0.25, 'size': 1.6})])),
-      'infra_balloon2': ('balloon', 1200, film(2, 'Infra 06', [fxWith('fgrain', {'amount': 0.2})])),
-      'infra_balloon3': ('balloon', 1200, film(2, 'Infra 07', [fxWith('fgrain', {'amount': 0.2})])),
+      'infra_a': ('valley', 1200, film(2, 'Infra 01', [fxWith('fgrain', {'amount': 0.25, 'size': 1.6})])),
+      'infra_b': ('valley', 1200, film(2, 'Infra 06', [fxWith('fgrain', {'amount': 0.2})])),
+      'infra_c': ('valley', 1200, film(2, 'Infra 07', [fxWith('fgrain', {'amount': 0.2})])),
       // FILM
       'film_city': ('city', 1200, film(3, 'Teal a oranž', [fxWith('halation', {'thr': 0.55}), fxWith('fgrain', {'amount': 0.2})])),
       'film_car': ('car', 1200, film(3, 'Diák 50', [
@@ -71,15 +71,15 @@ Map<String, (String, int, Params)> stills() => {
 
 /// Podoby jedouciho videa.
 Map<String, Params> videoLooks() => {
-      'acid': Params(algo: algoIndex('Bayer 4x4'), palette: pal('Acidic'), pixelSize: 4, contrast: 0.2),
-      'noir': Params(algo: algoIndex('Bayer 8x8'), palette: pal('Neon noir'), pixelSize: 4, contrast: 0.2),
-      'gameboy': Params(algo: algoIndex('Bayer 4x4'), palette: pal('Game Boy'), pixelSize: 6, contrast: 0.2),
+      'acid': Params(algo: algoIndex('Bayer 4x4'), palette: pal('Acidic'), pixelSize: 4, exposure: 0.7, contrast: 0.15),
+      'noir': Params(algo: algoIndex('Bayer 8x8'), palette: pal('Neon noir'), pixelSize: 4, exposure: 0.2, contrast: 0.2),
+      'gameboy': Params(algo: algoIndex('Bayer 4x4'), palette: pal('Game Boy'), pixelSize: 5, exposure: 0.8, contrast: 0.1),
       'grain': film(1, 'VNTG 03', [
         fxWith('fgrain', {'amount': 0.4, 'size': 2}, move: true),
         fxWith('dust', {'amount': 0.45}, move: true),
         fxWith('border', {'variant': 1, 'size': 0.3}),
       ]),
-      'infra': film(2, 'Infra 01', [fxWith('fgrain', {'amount': 0.25}, move: true)]),
+      'mono': film(1, 'MONO 02', [fxWith('fgrain', {'amount': 0.5, 'size': 2.2}, move: true), fxWith('dust', {'amount': 0.4}, move: true), fxWith('border', {'variant': 6, 'size': 0.3})]),
       'film': film(3, 'Teal a oranž', [fxWith('halation', {'thr': 0.55}), fxWith('fgrain', {'amount': 0.2}, move: true)]),
       'vhs': preset('VHS páska')..fx = [fxWith('vhs', {'amount': 0.6}, move: true), fxWith('chroma', {}), fxWith('scan', {})],
     };
@@ -91,23 +91,24 @@ void main() {
 
   test('ukazky', () async {
     final src = <String, Frame>{
-      for (final n in ['city', 'car', 'balloon']) n: decodeToFrame(DecodeJob(File('showcase/photos/$n.jpg').readAsBytesSync(), 1800)),
+      for (final n in ['city', 'car', 'balloon', 'valley']) n: decodeToFrame(DecodeJob(File('showcase/photos/$n.jpg').readAsBytesSync(), 1800)),
     };
+    File('${out.path}/order.txt').writeAsStringSync(stills().keys.where((k) => k.startsWith('pal_') || k.startsWith('alg_')).join('\n'));
     for (final e in stills().entries) {
       final f = src[e.value.$1]!;
       await write(e.key, RenderJob(f.rgba, f.w, f.h, e.value.$3, e.value.$2));
     }
 
     // otaceni efektu: cely kruh po deseti stupnich
-    final city = src['city']!, bal = src['balloon']!;
+    final city = src['city']!;
     for (var i = 0; i < 36; i++) {
       final n = i.toString().padLeft(2, '0'), a = i * 10.0;
       await write('rot_slices_$n', RenderJob(city.rgba, city.w, city.h,
           Params(algo: algoIndex('Atkinson'), palette: pal('Neon noir'), pixelSize: 3, contrast: 0.1,
               fx: [fxWith('slices', {'count': 22, 'amount': 60, 'dir': a})]), 600));
-      await write('rot_sort_$n', RenderJob(bal.rgba, bal.w, bal.h,
-          Params(algo: algoIndex('Floyd Steinberg'), palette: pal('Pico 8'), pixelSize: 3, saturation: 1.3,
-              fx: [fxWith('sort', {'amount': 0.8, 'low': 0.3, 'dir': a})]), 600));
+      await write('rot_sort_$n', RenderJob(city.rgba, city.w, city.h,
+          Params(algo: algoIndex('Floyd Steinberg'), palette: pal('Sunset'), pixelSize: 3, exposure: 0.3,
+              fx: [fxWith('sort', {'amount': 0.7, 'low': 0.38, 'high': 0.95, 'dir': a})]), 600));
     }
     // stekani pixelu
     final car = src['car']!;
@@ -124,7 +125,7 @@ void main() {
       final f = decodeToFrame(DecodeJob(frames[i].readAsBytesSync(), 1200));
       for (final e in videoLooks().entries) {
         await write('drift_${e.key}_${i.toString().padLeft(3, '0')}',
-            RenderJob(f.rgba, f.w, f.h, e.value, 800, index: i, time: i / 20, phase: i / frames.length));
+            RenderJob(f.rgba, f.w, f.h, e.value, 800, index: i, time: i / 10, phase: i / frames.length));
       }
     }
   }, timeout: const Timeout(Duration(minutes: 40)));

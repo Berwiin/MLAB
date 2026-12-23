@@ -279,6 +279,11 @@ Future<void> _run() async {
     await click(text('Strip shift'));
     await settle(m);
     await snap(hold: 8);
+    // vetsi posun: tazeni posuvniku
+    final sl = find((w) => w is Slider, index: 2, align: const Offset(.37, .5));
+    await drag(sl, sl + const Offset(125, 0), steps: 8, settleMs: 260);
+    await settle(m);
+    await snap(hold: 6);
     for (final i in [Icons.arrow_downward, Icons.south_east]) {
       await click(icon(i));
       await settle(m);
@@ -328,7 +333,7 @@ Future<void> _run() async {
     final f = File('${(await tempDir()).path}/drift.mp4');
     await f.writeAsBytes((await rootBundle.load('showcase/drift.mp4')).buffer.asUint8List(), flush: true);
     await m.loadVideo(f.path);
-    m.p = Params(algo: algoIndex('Bayer 4x4'), palette: kPalettes.indexWhere((p) => p.name == 'Sunset'), pixelSize: 4, contrast: .2)
+    m.p = Params(algo: algoIndex('Bayer 4x4'), palette: kPalettes.indexWhere((p) => p.name == 'Sunset'), pixelSize: 4, exposure: .4, contrast: .15)
       ..clips = m.p.clips;
     await m.render();
     await open(m);
@@ -403,7 +408,7 @@ Future<void> _run() async {
     p.look = look(1, 'TRND 03');
     p.fx = [fxWith('fgrain', {'amount': .35, 'size': 2}), fxWith('border', {'variant': 2, 'size': .4, 'fit': 1})];
   }, 0);
-  await still('infra', 2, 'balloon', (p) => p.look = look(2, 'Infra 01'), 0);
+  await still('infra', 2, 'valley', (p) => p.look = look(2, 'Infra 01'), 0);
   await still('film', 3, 'city', (p) {
     p.look = look(3, 'Teal');
     p.fx = [fxWith('halation', {'thr': .55}), fxWith('fgrain', {'amount': .2})];
@@ -443,7 +448,7 @@ Future<void> _run() async {
     p.look = look(1, 'VNTG 03');
     p.fx = [fxWith('fgrain', {'amount': .4, 'size': 2}), fxWith('leak', {'amount': .7, 'position': .08}), fxWith('border', {'variant': 1, 'size': .35})];
   }, 1);
-  await phone('infra', 2, 'balloon', (p) => p.look = look(2, 'Infra 03'), 0);
+  await phone('infra', 2, 'valley', (p) => p.look = look(2, 'Infra 03'), 0);
   await phone('film', 3, 'city', (p) => p.look = look(3, 'Zlatá'), 1);
 }
 
