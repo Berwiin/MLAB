@@ -483,7 +483,7 @@ class EditorModel extends ChangeNotifier {
             await Future<void>.delayed(const Duration(milliseconds: 4));
           }
         } else {
-          notifyListeners();
+          _tick();
           await Future<void>.delayed(const Duration(milliseconds: 16));
         }
       } catch (_) {
@@ -633,7 +633,7 @@ class EditorModel extends ChangeNotifier {
     }
     _rendering = true;
     busy = true;
-    notifyListeners();
+    _tick();
     var ok = false;
     try {
       do {
@@ -658,14 +658,14 @@ class EditorModel extends ChangeNotifier {
         _setPreview(await _toImage(f), f.w, f.h);
         error = null;
         ok = true;
-        notifyListeners();
+        _tick();
       } while (_renderAgain);
     } catch (e) {
       error = e.toString();
     } finally {
       _rendering = false;
       busy = false;
-      notifyListeners();
+      _tick();
     }
     if (ok) {
       _scheduleThumbs();
@@ -1640,6 +1640,16 @@ class EditorModel extends ChangeNotifier {
   /// Vykresleni na pozadi muze dobehnout az po zavreni.
   @override
   void notifyListeners() {
+    uiRev++;
+    if (!_gone) super.notifyListeners();
+  }
+
+  /// Roste se zmenou uprav, nahledu a vyberu, ne s kazdym prehranym snimkem.
+  /// Podle ni pocitacova verze pozna, ze se panely nemusi stavet znovu.
+  int uiRev = 0;
+
+  /// Zmenil se jen obrazek nebo cas.
+  void _tick() {
     if (!_gone) super.notifyListeners();
   }
 

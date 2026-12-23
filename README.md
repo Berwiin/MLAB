@@ -14,7 +14,24 @@ Všechny nástroje mají vrstvy (objekt, text, obrázky, retro ikony), masky, k�
 
 ### Střih videa
 
-Časová osa ve stylu DaVinci Resolve ve všech čtyřech nástrojích: rozdělit, ořez tažením, duplikovat, smazat, přesun podržením, rychlost 0,25× až 4×, pozpátku, časový kód, krokování po snímcích a export celého střihu do MP4 nebo GIFu.
+Časová osa ve stylu DaVinci Resolve ve všech čtyřech nástrojích: rozdělit, ořez tažením, duplikovat, smazat, přesun tažením (na telefonu podržením), rychlost 0,25× až 4×, pozpátku, časový kód, krokování po snímcích a export celého střihu do MP4 nebo GIFu.
+
+### Počítačová verze
+
+Na Windows a macOS má MLAB vlastní rozložení na šířku: nástroje a seznam vlevo, obrázek uprostřed, nastavení vpravo a časová osa dole. K tomu nabídky, klávesové zkratky, pravé tlačítko a přetahování souborů do okna.
+
+| Zkratka (na Macu Command místo Ctrl) | Co dělá |
+| --- | --- |
+| Ctrl+O, Ctrl+E | Otevřít, exportovat |
+| Ctrl+Z, Ctrl+Shift+Z | Zpět, znovu |
+| Ctrl++, Ctrl+-, Ctrl+0 | Přiblížit, oddálit, přizpůsobit oknu |
+| B, C, H | Původní snímek, porovnání, skrýt panely |
+| Mezerník, šipky | Přehrát, krok po snímku a po střizích |
+| Ctrl+B, Ctrl+D, Delete | Rozdělit klip, duplikovat, smazat |
+
+### Otáčení efektů
+
+Pruhy, posuny, řádky, vlny a další směrové efekty (17 celkem) jdou otočit do libovolného úhlu kolečkem nebo šipkami: shora dolů, zdola nahoru, zprava doleva i šikmo.
 
 ## Stažení
 
@@ -69,6 +86,8 @@ Složky `ios`, `android`, `macos` a `windows` v repozitáři nejsou, skripty v `
 ## English
 
 Four photo labs in one app: **DITHR** (dithering, glitch, animation), **GRAIN** (analog film), **INFRA** (infrared film) and **FILM** (film emulations), all with layers, masks, curves, HSL and a video timeline with split, trim, duplicate, speed and reverse.
+
+On Windows and macOS MLAB is a proper desktop app: a wide layout with tools on the left, settings on the right and the timeline below, menus, keyboard shortcuts, right click and drag and drop. Directional effects can be rotated to any angle.
 
 Download from **[Releases](../../releases/latest)**:
 

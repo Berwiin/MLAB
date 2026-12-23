@@ -169,8 +169,16 @@ extension _DeskEditor on _EditorPageState {
 
   // ----- rozlozeni -----
 
+  /// Panel, ktery se pri prehravani videa nestavi s kazdym snimkem znovu.
+  Widget _part(String name, Widget Function() build) => _parts[name] ??= build();
+
   Widget _deskBuild(BuildContext context) {
     _syncLayer();
+    final key = '${m.uiRev}|$_cat|$_hideUi|$langEn|${St.tool}|${St.light}|${m.hasSource}|${m.showOriginal}';
+    if (key != _partsKey) {
+      _partsKey = key;
+      _parts.clear();
+    }
     return DeskCommands(
       groups: _commands,
       child: Scaffold(
@@ -183,16 +191,16 @@ extension _DeskEditor on _EditorPageState {
             final list = (c.maxWidth * 0.25).clamp(290.0, 380.0).toDouble();
             final side = (c.maxWidth * 0.23).clamp(270.0, 360.0).toDouble();
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              DeskMenuBar(_commands(), bg: St.panel, fg: St.text),
+              _part('menu', () => DeskMenuBar(_commands(), bg: St.panel, fg: St.text)),
               _deskBar(c.maxWidth),
               LoaderLine(active: m.busy),
               Expanded(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (panels) _rail(),
-                  if (panels) SizedBox(width: list, child: _library()),
+                  if (panels) _part('rail', _rail),
+                  if (panels) SizedBox(width: list, child: _part('library', _library)),
                   Expanded(child: Padding(padding: const EdgeInsets.all(10), child: _canvas())),
                   // panel zustava ve strome i skryty, aby se neztratilo otevrene nastaveni
-                  Offstage(offstage: !panels, child: SizedBox(width: side, child: _inspector())),
+                  Offstage(offstage: !panels, child: SizedBox(width: side, child: _part('inspector', _inspector))),
                 ]),
               ),
               if (m.isVideo) VideoTimeline(m),

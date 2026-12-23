@@ -49,6 +49,8 @@ class _EditorPageState extends State<EditorPage> {
   int _grab = 0; // co drzi mys: 1 roh vrstvy, 2 otaceni
   MouseCursor _cursor = SystemMouseCursors.basic;
   Size _canvasSize = Size.zero;
+  final _parts = <String, Widget>{}; // hotove panely, viz _part
+  String _partsKey = '';
   final _inspectorKey = GlobalKey<NavigatorState>();
 
   @override
@@ -135,6 +137,7 @@ class _EditorPageState extends State<EditorPage> {
     return ListenableBuilder(
       listenable: m,
       builder: (context, _) {
+        LangScope.watch(context); // jazyk jde na pocitaci prepnout i tady
         if (deskUi) return _deskBuild(context);
         return Scaffold(
           appBar: AppBar(
