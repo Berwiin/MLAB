@@ -65,13 +65,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - timeout-minutes: 30
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          ram-size: 4096M
+          # obraz Google APIs pro Android 7 se v novem emulatoru zasekne uz pri startu
+          target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
+          profile: ${{ matrix.api == 24 && 'Nexus 5X' || 'pixel_6' }}
+          ram-size: ${{ matrix.api == 24 && '2048M' || '4096M' }}
           disable-animations: false
           script: bash selftest/run_android.sh
       - if: always()

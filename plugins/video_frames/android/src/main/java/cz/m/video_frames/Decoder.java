@@ -27,9 +27,12 @@ class Decoder {
     final int rotation;
     /** HDR video, ktere telefon neumi rovnou prevest na bezny jas. */
     boolean hdr;
+    private final MediaFormat format;
+    private boolean fed; // dekoder uz dostal nejaka data
     private boolean known; // vystupni format uz dekoder oznamil
+    private boolean stays; // HDR zustalo HDR
 
-    /** Snimek zkopirovany z dekoderu. Bufery dekoderu se nikdy nedrzi: ma jich malo a bez volneho by se zasekl. */
+    /** Snimek zkopirovany z dekoderu. Bufery dekoderu se nikdy nedrzi: ma jich malo. */
     private static class Raw {
         long us;
         final byte[][] data = new byte[3][];
@@ -79,6 +82,7 @@ class Decoder {
             c.configure(f, null, null, 0);
             c.start();
             codec = c;
+            format = f;
         } catch (IOException | RuntimeException e) {
             if (c != null) c.release();
             extractor.release();
@@ -106,7 +110,18 @@ class Decoder {
 
     private void seek(long us) {
         extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-        codec.flush();
+        // Flush pred prvnim vystupem zahodi hlavicku videa (SPS a PPS) a dekoder pak ceka donekonecna:
+        // cerstvy dekoder se nechava byt, rozjety bez vystupu se nastartuje znovu.
+        if (fed) {
+            if (known) {
+                codec.flush();
+            } else {
+                codec.stop();
+                codec.configure(format, null, null, 0);
+                codec.start();
+            }
+            fed = false;
+        }
         cur = ahead = null;
         inputDone = outputDone = false;
     }
@@ -119,6 +134,7 @@ class Decoder {
             if (!inputDone) {
                 int in = codec.dequeueInputBuffer(0);
                 if (in >= 0) {
+                    fed = true;
                     ByteBuffer b = codec.getInputBuffer(in);
                     int n = b == null ? -1 : extractor.readSampleData(b, 0);
                     if (n < 0) {
@@ -147,7 +163,7 @@ class Decoder {
 
     /** Ma smysl zkouset frame: bezne video, nebo HDR, u ktereho jeste nevime, jestli ho telefon prevede. */
     boolean usable() {
-        return !hdr || (!known && Build.VERSION.SDK_INT >= 31);
+        return !hdr || (!stays && Build.VERSION.SDK_INT >= 31);
     }
 
     /** Snimek, ktery je v case us na obrazovce, jako RGBA o rozmerech w x h (uz otoceny). Null = zustalo HDR. */
@@ -162,7 +178,7 @@ class Decoder {
         Raw r = cur != null ? cur : ahead; // pred prvnim snimkem se ukaze prvni
         if (r == null) throw new IOException("Snímek z videa se nepodařilo načíst");
         if (hdr) {
-            known = true;
+            stays = true;
             return null;
         }
         return convert(r, w, h);

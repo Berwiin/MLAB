@@ -19,4 +19,5 @@ timeout 120 adb pull $D/. out/ >/dev/null || timeout 120 adb pull /data/media/0/
 timeout 120 adb logcat -d > out/logcat.txt
 echo "--- zaznam"
 grep -E "FATAL|AndroidRuntime|F DEBUG|flutter |W MLAB|E MLAB" out/logcat.txt | cut -c1-300 | tail -90
+grep -q "Dekodér neodpovídá" out/logcat.txt && { python3 selftest/report.py; echo "CHYBA dekoder se zasekl"; exit 1; }
 python3 selftest/report.py
