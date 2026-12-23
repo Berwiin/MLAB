@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
@@ -30,7 +31,9 @@ class ExportSheet extends StatefulWidget {
 class _ExportSheetState extends State<ExportSheet> {
   OutKind kind = OutKind.png;
   double quality = 92; // kvalita JPG
-  double width = 1080;
+  double width = 1080; // vlastni sirka
+  int? preset = 1080; // kratsi strana (u GIFu sirka), null = vlastni
+  int photoShort = 0; // kratsi strana puvodni fotky
   double fps = 15;
   double seconds = 3;
   bool whole = false;
@@ -49,20 +52,98 @@ class _ExportSheetState extends State<ExportSheet> {
   @override
   void initState() {
     super.initState();
-    // filmove nastroje: fotka jako JPG v plnem rozliseni, jako ve filmovych aplikacich
-    if (widget.m.p.tool != 0) {
-      kind = OutKind.jpg;
-      width = 2048;
-    }
+    // filmove nastroje: fotka jako JPG ve vysokem rozliseni, jako ve filmovych aplikacich
+    if (m.p.tool != 0) kind = OutKind.jpg;
     // video se strihem: rovnou cely strih jako MP4
-    if (widget.m.isVideo) {
+    if (m.isVideo) {
       kind = OutKind.mp4;
-      width = 1080;
       whole = true;
     }
+    _defaults();
+    if (!m.isVideo) _measurePhoto();
   }
 
-  static const _fpsChoices = [10, 12, 15, 20, 25, 30];
+  Future<void> _measurePhoto() async {
+    final bytes = m.stillBytes;
+    if (bytes == null) return;
+    try {
+      final d = await ui.ImageDescriptor.encoded(await ui.ImmutableBuffer.fromUint8List(bytes));
+      final n = min(d.width, d.height);
+      d.dispose();
+      if (mounted) {
+        setState(() {
+          photoShort = n;
+          if (preset != null) _defaults();
+        });
+      }
+    } catch (_) {}
+  }
+
+  // ----- rozliseni -----
+
+  /// Pomer stran vysledku.
+  double get _aspect => m.previewW > 0 && m.previewH > 0 ? m.previewW / m.previewH : 1;
+
+  int get _srcShort {
+    final v = m.video;
+    return v != null ? min(v.w, v.h) : photoShort;
+  }
+
+  int _widthFor(int short) => _aspect >= 1 && kind != OutKind.gif ? (short * _aspect / 2).round() * 2 : short;
+
+  static const _names = {480: '480p', 720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K'};
+
+  /// Predvolby, ktere davaji pro tenhle zdroj smysl: nic se zbytecne nezvetsuje.
+  List<(int, String)> get _presets {
+    if (kind == OutKind.svg) return const [];
+    if (kind == OutKind.gif) return const [(320, '320 px'), (480, '480 px'), (640, '640 px')];
+    final src = _srcShort;
+    // dither a animace z fotky jsou ostre i zvetsene
+    final least = m.p.tool == 0 || src == 0 ? 1080 : 0;
+    final out = <(int, String)>[
+      for (final e in _names.entries)
+        if (e.key <= max(src, least) && _widthFor(e.key) <= _maxWidth && (kind == OutKind.mp4 || e.key >= 720))
+          (e.key, kind == OutKind.mp4 ? e.value : '${e.key} px'),
+    ];
+    if (src > 0 && !_names.containsKey(src) && _widthFor(src) <= _maxWidth) {
+      out
+        ..add((src, 'Původní'))
+        ..sort((a, b) => a.$1.compareTo(b.$1));
+    }
+    return out;
+  }
+
+  /// Vychozi hodnoty: rozliseni i FPS podle zdroje.
+  void _defaults() {
+    final want = switch (kind) { OutKind.gif => 480, OutKind.jpg => 2160, _ => 1080 };
+    final list = _presets;
+    preset = null;
+    for (final p in list) {
+      if (p.$1 <= want) preset = p.$1;
+    }
+    if (preset == null && list.isNotEmpty) preset = list.first.$1;
+    width = preset == null ? 1080 : _widthFor(preset!).toDouble();
+    fps = kind == OutKind.mp4 && m.isVideo ? _srcFps.toDouble() : 15;
+  }
+
+  // ----- snimky za sekundu -----
+
+  /// FPS videa zaokrouhlene (29,97 je 30), nejvys 60.
+  int get _srcFps {
+    final f = m.video?.fps ?? 0;
+    return f < 1 ? 30 : clampInt(f.round(), 5, 60);
+  }
+
+  List<int> get _fpsChoices {
+    if (kind == OutKind.gif) return const [10, 12, 15, 20];
+    if (!m.isVideo) return const [10, 12, 15, 20, 25, 30];
+    return ({
+      for (final c in const [12, 15, 24, 25, 30, 50, 60])
+        if (c < _srcFps) c,
+      _srcFps,
+    }.toList()
+      ..sort());
+  }
 
   bool get _isMotion => kind == OutKind.gif || kind == OutKind.mp4;
   bool get _wholeVideo => m.isVideo && whole && _isMotion;
@@ -73,11 +154,12 @@ class _ExportSheetState extends State<ExportSheet> {
         OutKind.png => 4096,
         OutKind.jpg => 4096,
         OutKind.gif => 640,
-        OutKind.mp4 => 1920,
+        OutKind.mp4 => 3840,
         OutKind.svg => 4096,
       };
 
-  double get _w => width.clamp(240.0, _maxWidth.toDouble()).toDouble();
+  double get _w =>
+      (preset != null ? _widthFor(preset!).toDouble() : width).clamp(240.0, _maxWidth.toDouble()).toDouble();
 
   double get _maxSeconds {
     var cap = kind == OutKind.gif ? _gifMax / fps : 600.0;
@@ -111,6 +193,16 @@ class _ExportSheetState extends State<ExportSheet> {
     final gridW = max(8, (900 / max(0.5, m.p.pixelSize)).round());
     final cell = max(1, (_w / gridW).round());
     return gridW * cell;
+  }
+
+  /// Rozmery vysledku pro popisek.
+  String get _sizeText {
+    final w = m.p.tool == 0 ? _actualWidth : _w.round();
+    final h = (w / _aspect).round();
+    final s = [w, _isMotion ? h ~/ 2 * 2 : h];
+    return m.p.tool == 0
+        ? tr('Výsledek {0} × {1} px, drží se celých násobků dither pixelu.', s)
+        : tr('Výsledek {0} × {1} px', s);
   }
 
   void _progress(double v) {
@@ -276,20 +368,31 @@ class _ExportSheetState extends State<ExportSheet> {
       kind = k;
       result = null;
       error = null;
-      width = switch (k) {
-        OutKind.png => 1080.0,
-        OutKind.jpg => 2048.0,
-        OutKind.gif => 480.0,
-        OutKind.mp4 => 720.0,
-        OutKind.svg => 1080.0,
-      };
-      if (k == OutKind.gif && fps > 20) fps = 15;
+      _defaults();
     });
   }
+
+  Widget _choices(String label, List<Widget> chips) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: isDesktop ? 6 : 0, children: chips),
+        ]),
+      );
+
+  Widget _chip(String label, bool on, VoidCallback f) => ChoiceChip(
+        label: Text(label),
+        selected: on,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) => setState(f),
+      );
 
   @override
   Widget build(BuildContext context) {
     final secs = _secs;
+    final presets = _presets;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -302,96 +405,100 @@ class _ExportSheetState extends State<ExportSheet> {
                 padding: EdgeInsets.only(bottom: 14),
                 child: Text('Exportovat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               ),
-            SegmentedButton<OutKind>(
-              segments: [
-                const ButtonSegment(value: OutKind.png, label: Text('PNG')),
-                const ButtonSegment(value: OutKind.jpg, label: Text('JPG')),
-                const ButtonSegment(value: OutKind.gif, label: Text('GIF')),
-                const ButtonSegment(value: OutKind.mp4, label: Text('MP4')),
-                // vektor dava smysl jen u ditheru
-                if (m.p.tool == 0) const ButtonSegment(value: OutKind.svg, label: Text('SVG')),
-              ],
-              selected: {kind},
-              showSelectedIcon: false,
-              onSelectionChanged: running ? null : (s) => _setKind(s.first),
+            IgnorePointer(
+              ignoring: running,
+              child: Opacity(
+                opacity: running ? 0.45 : 1,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SegmentedButton<OutKind>(
+                    segments: [
+                      const ButtonSegment(value: OutKind.png, label: Text('PNG')),
+                      const ButtonSegment(value: OutKind.jpg, label: Text('JPG')),
+                      const ButtonSegment(value: OutKind.gif, label: Text('GIF')),
+                      const ButtonSegment(value: OutKind.mp4, label: Text('MP4')),
+                      // vektor dava smysl jen u ditheru
+                      if (m.p.tool == 0) const ButtonSegment(value: OutKind.svg, label: Text('SVG')),
+                    ],
+                    selected: {kind},
+                    showSelectedIcon: false,
+                    onSelectionChanged: running ? null : (s) => _setKind(s.first),
+                  ),
+                  const SizedBox(height: 8),
+                  if (presets.isNotEmpty)
+                    _choices('Rozlišení', [
+                      for (final p in presets) _chip(p.$2, preset == p.$1, () => preset = p.$1),
+                      _chip('Vlastní', preset == null, () {
+                        width = _w;
+                        preset = null;
+                      }),
+                    ]),
+                  if (preset == null)
+                    LSlider('Šířka (px)', _w, 240, _maxWidth.toDouble(), (v) => setState(() => width = v), decimals: 0),
+                  if (kind == OutKind.jpg)
+                    LSlider('Kvalita', quality, 60, 100, (v) => setState(() => quality = v), decimals: 0),
+                  if (kind != OutKind.svg)
+                    Text(_sizeText, style: TextStyle(fontSize: 12, color: St.t54)),
+                  if (kind == OutKind.svg) ...[
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Průhledné pozadí', style: TextStyle(fontSize: 13)),
+                      subtitle: const Text('Nejsvětlejší barva se nekreslí, hodí se pro tisk a výšivku',
+                          style: TextStyle(fontSize: 12)),
+                      value: transparent,
+                      onChanged: (v) => setState(() => transparent = v),
+                    ),
+                    Text(
+                      isDesktop
+                          ? 'Vektor obsahuje jen dithrovanou mřížku bez efektů.'
+                          : 'Vektor obsahuje jen dithrovanou mřížku bez efektů. Uložíš ho přes Sdílet do Souborů.',
+                      style: TextStyle(fontSize: 12, color: St.t54),
+                    ),
+                  ],
+                  if (_isMotion) ...[
+                    _choices('FPS', [
+                      for (final c in _fpsChoices) _chip('$c', fps.round() == c, () => fps = c.toDouble()),
+                    ]),
+                    if (kind == OutKind.mp4 && (m.video?.fps ?? 0) >= 1 && fps.round() == _srcFps)
+                      Text(tr('Video má {0} FPS, export je zachová.', [_srcFps]),
+                          style: TextStyle(fontSize: 12, color: St.t54)),
+                    if (m.isVideo)
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Celý střih', style: TextStyle(fontSize: 13)),
+                        subtitle: Text(tr('{0}, délka {1} s', [clipCount(m.clips.length), decimals((m.seqLengthMs / 1000).toStringAsFixed(1))]),
+                            style: const TextStyle(fontSize: 12)),
+                        value: whole,
+                        onChanged: (v) => setState(() => whole = v),
+                      ),
+                    if (_wholeVideo && kind == OutKind.gif && m.seqLengthMs / 1000.0 > _gifMax / fps)
+                      Text(tr('GIF má nejvýš {0} snímků, delší střih se zkrátí.', [_gifMax]),
+                          style: TextStyle(fontSize: 12, color: St.t54)),
+                    if (!_wholeVideo)
+                      LSlider('Délka (s)', secs, 0.5, _maxSeconds, (v) => setState(() => seconds = v),
+                          decimals: 1),
+                    Text(
+                      m.isVideo
+                          ? tr('Začíná na {0} s ve střihu, {1} snímků. Zvuk se nekopíruje.',
+                              [decimals((_startMs / 1000).toStringAsFixed(1)), _frames])
+                          : tr('Z fotky vznikne animace podle záložky Animace, {0} snímků.', [_frames]),
+                      style: TextStyle(fontSize: 12, color: St.t54),
+                    ),
+                    if (m.isVideo && kind == OutKind.mp4)
+                      Text(
+                        'Dlouhé video chvíli trvá. Nech aplikaci otevřenou, displej zůstane zapnutý.',
+                        style: TextStyle(fontSize: 12, color: St.t54),
+                      ),
+                  ],
+                ]),
+              ),
             ),
-            const SizedBox(height: 8),
-            LSlider('Šířka (px)', _w, 240, _maxWidth.toDouble(), (v) => setState(() => width = v),
-                decimals: 0),
-            if (kind == OutKind.jpg)
-              LSlider('Kvalita', quality, 60, 100, (v) => setState(() => quality = v), decimals: 0),
-            if (kind != OutKind.svg && m.p.tool == 0)
-              Text(
-                tr('Výsledek bude široký {0} px, protože se drží celých násobků dither pixelu.', [_actualWidth]),
-                style: TextStyle(fontSize: 12, color: St.t54),
-              ),
-            if (kind == OutKind.svg) ...[
-              SwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Průhledné pozadí', style: TextStyle(fontSize: 13)),
-                subtitle: const Text('Nejsvětlejší barva se nekreslí, hodí se pro tisk a výšivku',
-                    style: TextStyle(fontSize: 12)),
-                value: transparent,
-                onChanged: (v) => setState(() => transparent = v),
-              ),
-              Text(
-                isDesktop
-                    ? 'Vektor obsahuje jen dithrovanou mřížku bez efektů.'
-                    : 'Vektor obsahuje jen dithrovanou mřížku bez efektů. Uložíš ho přes Sdílet do Souborů.',
-                style: TextStyle(fontSize: 12, color: St.t54),
-              ),
-            ],
-            if (_isMotion) ...[
-              Row(children: [
-                const SizedBox(width: 108, child: Text('FPS', style: TextStyle(fontSize: 13))),
-                Expanded(
-                  child: Wrap(spacing: 6, children: [
-                    for (final c in _fpsChoices)
-                      if (!(kind == OutKind.gif && c > 20))
-                        ChoiceChip(
-                          label: Text('$c'),
-                          selected: fps.round() == c,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) => setState(() => fps = c.toDouble()),
-                        ),
-                  ]),
-                ),
-              ]),
-              if (m.isVideo)
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Celý střih', style: TextStyle(fontSize: 13)),
-                  subtitle: Text(tr('{0}, délka {1} s', [clipCount(m.clips.length), decimals((m.seqLengthMs / 1000).toStringAsFixed(1))]),
-                      style: const TextStyle(fontSize: 12)),
-                  value: whole,
-                  onChanged: (v) => setState(() => whole = v),
-                ),
-              if (_wholeVideo && kind == OutKind.gif && m.seqLengthMs / 1000.0 > _gifMax / fps)
-                Text(tr('GIF má nejvýš {0} snímků, delší střih se zkrátí.', [_gifMax]),
-                    style: TextStyle(fontSize: 12, color: St.t54)),
-              if (!_wholeVideo)
-                LSlider('Délka (s)', secs, 0.5, _maxSeconds, (v) => setState(() => seconds = v),
-                    decimals: 1),
-              Text(
-                m.isVideo
-                    ? tr('Začíná na {0} s ve střihu, {1} snímků. Zvuk se nekopíruje.',
-                        [decimals((_startMs / 1000).toStringAsFixed(1)), _frames])
-                    : tr('Z fotky vznikne animace podle záložky Animace, {0} snímků.', [_frames]),
-                style: TextStyle(fontSize: 12, color: St.t54),
-              ),
-              if (m.isVideo && kind == OutKind.mp4)
-                Text(
-                  'Dlouhé video chvíli trvá. Nech aplikaci otevřenou, displej zůstane zapnutý.',
-                  style: TextStyle(fontSize: 12, color: St.t54),
-                ),
-            ],
             const SizedBox(height: 12),
             if (running) ...[
               LinearProgressIndicator(value: progress),
               const SizedBox(height: 6),
-              Text(eta.isEmpty ? 'Počítám' : eta,
+              Text(eta.isEmpty ? 'Připravuji export' : eta,
                   style: TextStyle(fontSize: 12, color: St.t54)),
               const SizedBox(height: 6),
               if (_isMotion)

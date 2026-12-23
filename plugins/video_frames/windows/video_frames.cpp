@@ -76,6 +76,7 @@ struct Reader {
   int rot = 0;             // stupne po smeru hodin, o ktere se ma obraz otocit
   double par = 1;
   LONGLONG duration = 0;   // 100 ns
+  double fps = 0;
   LONGLONG first = 0;      // cas prvniho snimku
   Pixels pixels = Pixels::nv12;
   int bufW = 0, bufH = 0, stride = 0;
@@ -352,6 +353,8 @@ bool openVideo(const wchar_t* path) {
   }
   UINT32 num = 1, den = 1;
   if (SUCCEEDED(MFGetAttributeRatio(n.p, MF_MT_PIXEL_ASPECT_RATIO, &num, &den)) && num && den) v->par = num / (double)den;
+  UINT32 fn = 0, fd = 0;
+  if (SUCCEEDED(MFGetAttributeRatio(n.p, MF_MT_FRAME_RATE, &fn, &fd)) && fd) v->fps = fn / (double)fd;
   UINT32 q = 0;
   if (SUCCEEDED(n->GetUINT32(MF_MT_VIDEO_ROTATION, &q))) v->rot = (int)(q % 360);
   q = 0;
@@ -401,7 +404,7 @@ Writer* g_writer = nullptr;
 
 EXPORT int32_t vf_error() { return (int32_t)g_error; }
 
-/// info: sirka, vyska, delka v ms. Vraci 1 pri uspechu.
+/// info: sirka, vyska, delka v ms, tisiciny snimku za sekundu. Vraci 1 pri uspechu.
 EXPORT int32_t vf_open(const wchar_t* path, int32_t* info) {
   std::lock_guard<std::mutex> l(g_lock);
   if (!start() || !openVideo(path)) return 0;
@@ -410,6 +413,7 @@ EXPORT int32_t vf_open(const wchar_t* path, int32_t* info) {
   info[0] = w;
   info[1] = h;
   info[2] = (int32_t)(g_reader->duration / 10000);
+  info[3] = (int32_t)std::lround(g_reader->fps * 1000);
   return 1;
 }
 

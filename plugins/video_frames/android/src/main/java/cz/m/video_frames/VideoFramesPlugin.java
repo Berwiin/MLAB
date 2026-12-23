@@ -33,6 +33,7 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
     private int width;
     private int height;
     private int durationMs;
+    private double fps;
     private Decoder decoder;
     private boolean decoderFailed;
     private int rotation;
@@ -149,6 +150,7 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
             close();
             throw new Exception("Video nemá obrazovou stopu nebo ho systém neumí přehrát");
         }
+        fps = Decoder.frameRate(p);
     }
 
     private Map<String, Object> info() {
@@ -156,6 +158,7 @@ public class VideoFramesPlugin implements FlutterPlugin, MethodChannel.MethodCal
         m.put("w", width);
         m.put("h", height);
         m.put("ms", durationMs);
+        m.put("fps", fps);
         return m;
     }
 

@@ -185,13 +185,16 @@ public class VideoFramesPlugin: NSObject, FlutterPlugin {
     g.appliesPreferredTrackTransform = true
     g.requestedTimeToleranceBefore = .zero
     g.requestedTimeToleranceAfter = .zero
+    fps = Double(track.nominalFrameRate)
     generator = g
     path = p
     return info()
   }
 
+  private var fps = 0.0
+
   private func info() -> [String: Any] {
-    ["w": Int(size.width), "h": Int(size.height), "ms": durationMs]
+    ["w": Int(size.width), "h": Int(size.height), "ms": durationMs, "fps": fps]
   }
 
   private func frame(_ p: String, ms: Int, maxW: Int) -> Any? {

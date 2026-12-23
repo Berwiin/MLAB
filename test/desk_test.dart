@@ -11,6 +11,7 @@ import 'package:dithr/l10n.dart';
 import 'package:dithr/media/media.dart';
 import 'package:dithr/ui/desk.dart';
 import 'package:dithr/ui/editor_page.dart';
+import 'package:dithr/ui/export_sheet.dart';
 import 'package:dithr/ui/home_page.dart';
 import 'package:dithr/ui/model.dart';
 import 'package:dithr/ui/style.dart';
@@ -293,4 +294,43 @@ void main() {
     expect(t.takeException(), isNull);
     await close(t, m);
   });
+
+  for (final (name, w, h, fps, chips, frames) in [
+    ('na vysku', 1080, 1920, 29.97, ['480p', '720p', '1080p'], 30),
+    ('4K 60', 3840, 2160, 59.94, ['480p', '720p', '1080p', '1440p', '4K'], 60),
+    ('kino', 1920, 800, 23.976, ['480p', '720p', 'Původní'], 24),
+  ]) {
+    testWidgets('export videa $name: predvolby rozliseni a FPS podle videa', (t) async {
+      deskOverride = false;
+      size(t, const Size(400, 860));
+      final m = await model(t, 3, video: true);
+      m.video = VideoInfo('x.mp4', 9000, w, h, fps);
+      m
+        ..previewW = w ~/ 2
+        ..previewH = h ~/ 2;
+      await t.pumpWidget(app(Material(color: St.panel, child: ExportSheet(m))));
+      await settle(t);
+      bool on(String s) => t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, s)).selected;
+      for (final c in chips) {
+        expect(find.widgetWithText(ChoiceChip, c), findsOneWidget, reason: c);
+      }
+      expect(find.widgetWithText(ChoiceChip, '4K'), chips.contains('4K') ? findsOneWidget : findsNothing);
+      expect(on('$frames'), isTrue, reason: 'FPS videa je vybrane');
+      expect(on(chips.contains('1080p') ? '1080p' : 'Původní'), isTrue);
+      if (name == '4K 60') {
+        expect(find.text('Výsledek 1920 × 1080 px'), findsOneWidget);
+        await t.tap(find.text('4K'));
+        await settle(t);
+        expect(find.text('Výsledek 3840 × 2160 px'), findsOneWidget);
+      } else {
+        expect(find.text('Výsledek $w × $h px'), findsOneWidget);
+      }
+      await shot(t, 'export_${w}x$h');
+      await t.tap(find.text('Vlastní'));
+      await settle(t);
+      expect(find.text('Šířka (px)'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await close(t, m);
+    });
+  }
 }

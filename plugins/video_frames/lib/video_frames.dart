@@ -6,12 +6,13 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
-/// Rozmery (po otoceni) a delka videa.
+/// Rozmery (po otoceni), delka a snimky za sekundu (0 = nezname).
 class VideoMeta {
   final int w;
   final int h;
   final int ms;
-  const VideoMeta(this.w, this.h, this.ms);
+  final double fps;
+  const VideoMeta(this.w, this.h, this.ms, [this.fps = 0]);
 }
 
 /// Snimek jako RGBA.
@@ -37,7 +38,7 @@ class VideoFrames {
     if (Platform.isWindows) return Isolate.run(() => _winOpen(path));
     try {
       final r = await _channel.invokeMethod<Map>('open', {'path': path});
-      return VideoMeta(r!['w'] as int, r['h'] as int, r['ms'] as int);
+      return VideoMeta(r!['w'] as int, r['h'] as int, r['ms'] as int, (r['fps'] as num? ?? 0).toDouble());
     } on PlatformException catch (e) {
       throw VideoFramesException(e.message ?? 'Video se nepodařilo otevřít');
     }
@@ -127,9 +128,9 @@ class _Win {
 VideoMeta _winOpen(String path) {
   final w = _Win();
   return using((a) {
-    final info = a<Int32>(3);
+    final info = a<Int32>(4);
     if (w.open(path.toNativeUtf16(allocator: a), info) != 1) throw w.openError();
-    return VideoMeta(info[0], info[1], info[2]);
+    return VideoMeta(info[0], info[1], info[2], info[3] / 1000);
   });
 }
 

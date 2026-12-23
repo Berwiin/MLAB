@@ -1,7 +1,7 @@
 name: dithr
 description: MLAB, ctyri fotolaboratore pro iOS, Android, macOS a Windows
 publish_to: "none"
-version: 9.3.2+17
+version: 9.4.0+18
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

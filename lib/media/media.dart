@@ -109,7 +109,8 @@ class VideoInfo {
   final int durationMs;
   final int w;
   final int h;
-  const VideoInfo(this.path, this.durationMs, this.w, this.h);
+  final double fps; // 0 = nezname
+  const VideoInfo(this.path, this.durationMs, this.w, this.h, [this.fps = 0]);
 }
 
 bool get isDesktop => Platform.isMacOS || Platform.isWindows || Platform.isLinux;
@@ -124,7 +125,7 @@ Future<Directory> tempDir() async {
 Future<VideoInfo> probeVideo(String path) async {
   final m = await VideoFrames.open(path).timeout(const Duration(seconds: 20));
   if (m.w <= 0 || m.h <= 0) throw Exception('Video se nepodařilo otevřít');
-  return VideoInfo(path, m.ms, m.w, m.h);
+  return VideoInfo(path, m.ms, m.w, m.h, m.fps);
 }
 
 Future<void> _frameQueue = Future.value();
@@ -171,6 +172,38 @@ Future<Frame> _render(SourceAt src, Params p, int i0, int n, int fps, int outW, 
   );
 }
 
+/// Kolik snimku se pocita najednou. Velke snimky zaberou hodne pameti, proto jich je min.
+int _lanes(int outW, double aspect) {
+  final big = outW * outW * aspect > 4500000;
+  return clampInt(Platform.numberOfProcessors - 2, 1, big ? 2 : 4);
+}
+
+/// Vykresli vsechny snimky na vice jadrech a preda je do [use] ve spravnem poradi.
+Future<void> _renderAll(SourceAt src, Params p, int frames, int fps, int outW, SceneExtras? extras,
+    bool Function() cancelled, Future<void> Function(int i, Frame f) use) async {
+  final ahead = <Future<Frame>>[];
+  var next = 0;
+  var lanes = 1; // prvni snimek ukaze rozmery
+  try {
+    for (var i = 0; i < frames; i++) {
+      while (next < frames && ahead.length < lanes) {
+        ahead.add(_render(src, p, next++, frames, fps, outW, extras)..ignore());
+      }
+      final f = await ahead.removeAt(0);
+      if (cancelled()) throw ExportCancelled();
+      await use(i, f);
+      if (i == 0) lanes = _lanes(f.w, f.h / f.w);
+    }
+  } finally {
+    // rozdelane snimky nechat dobehnout, aby nesahaly na zavrene video
+    for (final f in ahead) {
+      try {
+        await f;
+      } catch (_) {}
+    }
+  }
+}
+
 Future<File> exportGif({
   required SourceAt source,
   required Params params,
@@ -182,11 +215,10 @@ Future<File> exportGif({
   SceneExtras? extras,
 }) async {
   final list = <Frame>[];
-  for (var i = 0; i < frames; i++) {
-    if (cancelled()) throw ExportCancelled();
-    list.add(await _render(source, params, i, frames, fps, outW, extras));
+  await _renderAll(source, params, frames, fps, outW, extras, cancelled, (i, f) async {
+    list.add(f);
     onProgress(0.9 * (i + 1) / frames);
-  }
+  });
   if (cancelled()) throw ExportCancelled();
   final bytes = await compute(encodeGif, GifJob(list, fps));
   final dir = await tempDir();
@@ -210,16 +242,14 @@ Future<File> exportMp4({
   final path = '${dir.path}/MLAB_${DateTime.now().millisecondsSinceEpoch}.mp4';
   var started = false;
   try {
-    for (var i = 0; i < frames; i++) {
-      if (cancelled()) throw ExportCancelled();
-      final f = await _render(source, params, i, frames, fps, outW, extras);
+    await _renderAll(source, params, frames, fps, outW, extras, cancelled, (i, f) async {
       if (!started) {
         started = true;
         await _mp4Start(path, f, fps);
       }
       await SystemMp4.addFrame(f.rgba);
       onProgress((i + 1) / frames);
-    }
+    });
   } catch (e) {
     if (started) {
       try {

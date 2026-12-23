@@ -118,8 +118,29 @@ class Decoder {
 
     /** Starsi Android nectou edit list a cely obraz je posunuty o par snimku: zjisti, kdy zacina prvni. */
     private static long firstTime(String path) {
-        // vlastni extractor: Android 7 se v tom hlavnim uz nedokaze vratit na zacatek
+        long[] t = times(path, 8);
+        return t.length > 0 && t[0] <= 200000 ? t[0] : 0;
+    }
+
+    /** Snimky za sekundu podle skutecnych casu (udaj v hlavicce casto chybi), 0 = nezname. */
+    static double frameRate(String path) {
+        long[] t = times(path, 90);
+        if (t.length < 4) return 0;
+        long[] d = new long[t.length - 1];
+        for (int i = 0; i < d.length; i++) d[i] = t[i + 1] - t[i];
+        // prumer kolem medianu: vypadky a zaokrouhlene casy vysledek nezkresli
+        Arrays.sort(d);
+        double sum = 0;
+        int n = 0;
+        for (int i = d.length / 4; i <= d.length * 3 / 4 && i < d.length; i++, n++) sum += d[i];
+        return sum <= 0 ? 0 : 1e6 * n / sum;
+    }
+
+    /** Serazene casy prvnich snimku. Vlastni extractor: Android 7 se v tom hlavnim neumi vratit na zacatek. */
+    private static long[] times(String path, int max) {
         MediaExtractor e = new MediaExtractor();
+        long[] t = new long[max];
+        int n = 0;
         try {
             e.setDataSource(path);
             for (int i = 0; i < e.getTrackCount(); i++) {
@@ -129,19 +150,20 @@ class Decoder {
                     break;
                 }
             }
-            long t = Long.MAX_VALUE;
-            for (int i = 0; i < 8; i++) {
+            while (n < max) {
                 long s = e.getSampleTime();
                 if (s < 0) break;
-                t = Math.min(t, s);
+                t[n++] = s;
                 if (!e.advance()) break;
             }
-            return t <= 200000 ? t : 0;
         } catch (IOException | RuntimeException x) {
-            return 0;
+            n = 0;
         } finally {
             e.release();
         }
+        t = Arrays.copyOf(t, n);
+        Arrays.sort(t);
+        return t;
     }
 
     private void seek(long us) {

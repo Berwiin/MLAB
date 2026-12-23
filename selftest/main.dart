@@ -303,9 +303,10 @@ Future<void> _run() async {
       check(m.video != null, 'video se neotevrelo');
       final v = m.video!;
       check(v.w == w && v.h == h, 'rozmery ${v.w}x${v.h}, cekal ${w}x$h');
+      check((v.fps - 30).abs() < 0.7, 'fps ${v.fps}');
       check((v.durationMs - n * 1000 / 30).abs() < 150, 'delka ${v.durationMs} ms');
       await settle(m);
-      return '${v.w}x${v.h}, ${v.durationMs} ms';
+      return '${v.w}x${v.h}, ${v.durationMs} ms, ${v.fps.toStringAsFixed(2)} fps';
     });
     await step('video $file snimky', () async {
       if (!Platform.isMacOS && !Platform.isIOS && (hevc || oldAndroid) && m.video == null) return 'preskoceno, chybi kodek';
