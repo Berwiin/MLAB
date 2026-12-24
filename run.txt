@@ -1,0 +1,99 @@
+--------- beginning of system
+--------- beginning of main
+--------- beginning of kernel
+12-24 00:36:24.300  3769  3808 E flutter : [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-24 00:36:24.301  3769  3808 E flutter : [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-24 00:36:24.353  3769  3808 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 00:36:26.266  3769  3769 I flutter : SELFTEST start domovska obrazovka
+12-24 00:36:28.968  3769  3769 I flutter : SELFTEST OK   domovska obrazovka 2702 ms okno 411x866, dokumenty /data/user/0/cz.m.lab/app_flutter
+12-24 00:36:28.970  3769  3769 I flutter : SELFTEST start otevrit photo.jpg
+12-24 00:36:30.213  3769  3769 I flutter : SELFTEST OK   otevrit photo.jpg 1243 ms 900x1350
+12-24 00:36:30.234  3769  3769 I flutter : SELFTEST start otevrit photo.png
+12-24 00:36:30.587  3769  3769 I flutter : SELFTEST OK   otevrit photo.png 353 ms 900x900
+12-24 00:36:30.588  3769  3769 I flutter : SELFTEST start otevrit photo.webp
+12-24 00:36:30.885  3769  3769 I flutter : SELFTEST OK   otevrit photo.webp 296 ms 900x600
+12-24 00:36:30.886  3769  3769 I flutter : SELFTEST start otevrit photo.heic
+12-24 00:36:31.920  3769  3769 I flutter : SELFTEST OK   otevrit photo.heic 1033 ms 900x1350
+12-24 00:36:31.921  3769  3769 I flutter : SELFTEST start DITHR fotka
+12-24 00:36:43.618  3769  3769 I flutter : SELFTEST OK   DITHR fotka 11696 ms 900x1350
+12-24 00:36:43.630  3769  3769 I flutter : SELFTEST start DITHR vsechny efekty
+12-24 00:36:47.134  3769  3769 I flutter : SELFTEST OK   DITHR vsechny efekty 3503 ms 13 efektu
+12-24 00:36:47.135  3769  3769 I flutter : SELFTEST start DITHR text a ikona
+12-24 00:36:48.255  3769  3769 I flutter : SELFTEST OK   DITHR text a ikona 1119 ms 
+12-24 00:36:48.759  3769  3769 I flutter : SELFTEST start GRAIN fotka
+12-24 00:37:03.743  3769  3769 I flutter : SELFTEST OK   GRAIN fotka 14984 ms 900x1350
+12-24 00:37:03.744  3769  3769 I flutter : SELFTEST start GRAIN vsechny efekty
+12-24 00:38:03.859  3769  3769 I flutter : SELFTEST OK   GRAIN vsechny efekty 60114 ms 12 efektu
+12-24 00:38:03.861  3769  3769 I flutter : SELFTEST start GRAIN vsechny filtry
+12-24 00:38:33.418  3769  3769 I flutter : SELFTEST OK   GRAIN vsechny filtry 29557 ms 32 filtru
+12-24 00:38:33.421  3769  3769 I flutter : SELFTEST start GRAIN text a ikona
+12-24 00:38:43.960  3769  3769 I flutter : SELFTEST OK   GRAIN text a ikona 10539 ms 
+12-24 00:38:44.463  3769  3769 I flutter : SELFTEST start INFRA fotka
+12-24 00:38:53.247  3769  3769 I flutter : SELFTEST OK   INFRA fotka 8783 ms 900x1350
+12-24 00:38:53.247  3769  3769 I flutter : SELFTEST start INFRA vsechny efekty
+12-24 00:39:15.068  3769  3769 I flutter : SELFTEST OK   INFRA vsechny efekty 21820 ms 12 efektu
+12-24 00:39:15.087  3769  3769 I flutter : SELFTEST start INFRA vsechny filtry
+12-24 00:39:17.615  3769  3769 I flutter : SELFTEST OK   INFRA vsechny filtry 2527 ms 18 filtru
+12-24 00:39:17.616  3769  3769 I flutter : SELFTEST start INFRA text a ikona
+12-24 00:39:32.540  3769  3769 I flutter : SELFTEST OK   INFRA text a ikona 14923 ms 
+12-24 00:39:33.043  3769  3769 I flutter : SELFTEST start FILM fotka
+12-24 00:39:46.194  3769  3769 I flutter : SELFTEST OK   FILM fotka 13150 ms 900x1350
+12-24 00:39:46.195  3769  3769 I flutter : SELFTEST start FILM vsechny efekty
+12-24 00:40:52.540  3769  3769 I flutter : SELFTEST OK   FILM vsechny efekty 66345 ms 12 efektu
+12-24 00:40:52.551  3769  3769 I flutter : SELFTEST start FILM vsechny filtry
+12-24 00:41:41.694  3769  3769 I flutter : SELFTEST OK   FILM vsechny filtry 49142 ms 57 filtru
+12-24 00:41:41.703  3769  3769 I flutter : SELFTEST start FILM text a ikona
+12-24 00:41:53.480  3769  3769 I flutter : SELFTEST OK   FILM text a ikona 11777 ms 
+12-24 00:41:53.983  3769  3769 I flutter : SELFTEST start AI vyber objektu
+12-24 00:41:53.987  3769  3769 I flutter : SELFTEST OK   AI vyber objektu 3 ms Automatický výběr objektu je zatím jen na iPhonu. Jinde ho vyber ručně štětcem.
+12-24 00:41:54.421  3769  3769 I flutter : SELFTEST start export PNG a JPG
+12-24 00:41:54.735  3769  3769 I flutter : SELFTEST OK   export PNG a JPG 314 ms PNG 59902 B, JPG 678475 B
+12-24 00:41:54.736  3769  3769 I flutter : SELFTEST start export GIF z animace
+12-24 00:41:55.108  3769  3769 I flutter : SELFTEST OK   export GIF z animace 371 ms 120432 B
+12-24 00:41:55.109  3769  3769 I flutter : SELFTEST start video h264.mp4 otevreni
+12-24 00:41:55.805  3769  3769 I flutter : SELFTEST OK   video h264.mp4 otevreni 696 ms 640x360, 5023 ms, 30.00 fps
+12-24 00:41:55.806  3769  3769 I flutter : SELFTEST start video h264.mp4 snimky
+12-24 00:41:58.261  3769  3769 I flutter : SELFTEST OK   video h264.mp4 snimky 2454 ms snimky 0>0 10>10 75>75 7>7 145>145 50>50 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[219, 30, 30] G[29, 200, 29] B[30, 31, 220] W[225, 225, 225]
+12-24 00:41:58.263  3769  3769 I flutter : SELFTEST start video portrait.mp4 otevreni
+12-24 00:41:58.596  3769  3769 I flutter : SELFTEST OK   video portrait.mp4 otevreni 332 ms 360x640, 4023 ms, 30.00 fps
+12-24 00:41:58.598  3769  3769 I flutter : SELFTEST start video portrait.mp4 snimky
+12-24 00:41:59.909  3769  3769 I flutter : SELFTEST OK   video portrait.mp4 snimky 1310 ms snimky 0>0 10>10 60>60 7>7 115>115 40>40 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[219, 30, 30] G[29, 200, 29] B[30, 31, 220] W[225, 225, 225]
+12-24 00:41:59.910  3769  3769 I flutter : SELFTEST start video hevc8.mp4 otevreni
+12-24 00:42:00.163  3769  3769 I flutter : SELFTEST OK   video hevc8.mp4 otevreni 252 ms 640x360, 3000 ms, 30.00 fps
+12-24 00:42:00.165  3769  3769 I flutter : SELFTEST start video hevc8.mp4 snimky
+12-24 00:42:02.513  3769  3769 I flutter : SELFTEST OK   video hevc8.mp4 snimky 2348 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[219, 30, 30] G[29, 200, 29] B[30, 31, 220] W[225, 225, 225]
+12-24 00:42:02.515  3769  3769 I flutter : SELFTEST start video hevc10.mov otevreni
+12-24 00:42:02.614  3769  3769 I flutter : SELFTEST OK   video hevc10.mov otevreni 99 ms emulator neumi 10bitove HEVC, hlaska: Exception: Snímek z videa se nepodařilo načíst
+12-24 00:42:02.615  3769  3769 I flutter : SELFTEST start video hevc10.mov snimky
+12-24 00:42:02.615  3769  3769 I flutter : SELFTEST OK   video hevc10.mov snimky 0 ms preskoceno, chybi kodek
+12-24 00:42:02.616  3769  3769 I flutter : SELFTEST start video pixel.mp4 otevreni
+12-24 00:42:03.232  3769  3769 I flutter : SELFTEST OK   video pixel.mp4 otevreni 615 ms 1080x1920, 3000 ms, 30.00 fps
+12-24 00:42:03.234  3769  3769 I flutter : SELFTEST start video pixel.mp4 snimky
+12-24 00:42:08.556  3769  3769 I flutter : SELFTEST OK   video pixel.mp4 snimky 5322 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[219, 30, 30] G[29, 200, 29] B[30, 31, 220] W[225, 225, 225]
+12-24 00:42:08.558  3769  3769 I flutter : SELFTEST start video screen.mp4 otevreni
+12-24 00:42:09.102  3769  3769 I flutter : SELFTEST OK   video screen.mp4 otevreni 544 ms 1080x2340, 3000 ms, 30.00 fps
+12-24 00:42:09.105  3769  3769 I flutter : SELFTEST start video screen.mp4 snimky
+12-24 00:42:15.112  3769  3769 I flutter : SELFTEST OK   video screen.mp4 snimky 6007 ms snimky 0>0 10>10 45>45 7>7 85>85 30>30 61>61 60>60 s3>3 s4>4 s5>5 s6>6 s9>9 s12>12 s13>13 s70>70 s71>71 s72>72, barvy R[219, 30, 30] G[29, 200, 29] B[30, 31, 220] W[225, 225, 225]
+12-24 00:42:15.115  3769  3769 I flutter : SELFTEST start strih videa
+12-24 00:42:23.846  3769  3769 I flutter : SELFTEST OK   strih videa 8731 ms 3 klipy, 6023 ms, 13 nahledu
+12-24 00:42:23.860  3769  3769 I flutter : SELFTEST start prehravani strihu
+12-24 00:42:28.427  3769  3769 I flutter : SELFTEST OK   prehravani strihu 4566 ms 9.4 snimku za sekundu, nahled 300x169
+12-24 00:42:28.428  3769  3769 I flutter : SELFTEST start prehravani FILM 1080 s efekty
+12-24 00:42:49.719  3769  3769 I flutter : SELFTEST OK   prehravani FILM 1080 s efekty 21290 ms ukazano 3 za 2,6 s, nahled 326x706, export 1080 2.7 snimku za sekundu
+12-24 00:42:49.720  3769  3769 I flutter : SELFTEST start export GIF ze strihu
+12-24 00:42:50.067  3769  3769 I flutter : SELFTEST OK   export GIF ze strihu 346 ms 71583 B
+12-24 00:42:50.070  3769  3769 I flutter : SELFTEST start export MP4 ze strihu
+12-24 00:42:51.482  3769  3769 I flutter : SELFTEST OK   export MP4 ze strihu 1411 ms 37459 B, 640x360, 2000 ms, 5>5 30>30 55>54
+12-24 00:42:51.484  3769  3769 I flutter : SELFTEST start okno exportu
+12-24 00:42:52.522  3769  3769 I flutter : SELFTEST OK   okno exportu 1037 ms 
+12-24 00:42:52.533  3769  3769 I flutter : SELFTEST start obrazovka exportu
+12-24 00:43:16.618  3769  3769 I flutter : SELFTEST OK   obrazovka exportu 24085 ms 1606408 B
+12-24 00:43:16.625  3769  3769 I flutter : SELFTEST start ulozit do galerie
+12-24 00:43:16.707  3769  3769 I flutter : SELFTEST OK   ulozit do galerie 82 ms 
+12-24 00:43:16.709  3769  3769 I flutter : SELFTEST start historie
+12-24 00:43:19.114  3769  3769 I flutter : SELFTEST OK   historie 2405 ms 16 polozek
+12-24 00:43:19.115  3769  3769 I flutter : SELFTEST start export MP4 1080 na vysku
+12-24 00:43:33.745  3769  3769 I flutter : SELFTEST OK   export MP4 1080 na vysku 14629 ms 1080x2340, 1500 ms, 3>3 20>20 41>41, 3.3 snimku za sekundu
+12-24 00:43:33.747  3769  3769 I flutter : SELFTEST start fotak
+12-24 00:44:03.682  3769  3769 I flutter : SELFTEST OK   fotak 29935 ms obraz 480x640 10.7 fps, s efekty 240x320 12.1 fps, fotka 1392x1856 > 1392x1856
+12-24 00:44:03.714  3769  3769 I flutter : SELFTEST DONE
