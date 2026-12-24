@@ -128,8 +128,6 @@ jobs:
             | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
             | MLAB-Windows.zip | Windows 10, 11 |
 
-            Číslování začíná znovu od 1.0.0, předchozí verze byly 9.x. / Version numbers start again at 1.0.0, earlier builds were 9.x.
-
-            Na Androidu jde nainstalovat přes 9.2.0 a novější. Verzi 9.1.1 a starší nejdřív odinstaluj. / On Android it installs over 9.2.0 and newer. Uninstall 9.1.1 or older first.
+            Na Androidu jde nainstalovat přes 0.93.0 a novější (dříve 9.3.0). Verzi 0.91.1 a starší (dříve 9.1.1) nejdřív odinstaluj. / On Android it installs over 0.93.0 and newer (previously 9.3.0). Uninstall 0.91.1 or older (previously 9.1.1) first.
 
             [Podpoř projekt na Ko-fi / Support MLAB on Ko-fi](https://ko-fi.com/martinfilip)
