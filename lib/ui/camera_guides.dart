@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -43,48 +44,94 @@ class Dot {
   const Dot(this.at, this.color);
 }
 
-/// Spojeni kulicek do obrysu. Spojuji se nejblizsi kulicky stejne barvy, kazda ma nejvys dva
-/// sousedy a dal nez [reach] (podil sirky hledacku) se nespojuji. Obrys zustane otevreny,
-/// uzavre se jen kdyz jsou jeho konce u sebe stejne blizko jako ostatni kulicky.
+/// Spojeni kulicek do obrysu. Kazda barva zvlast: hleda se nejkratsi cara pres vsechny kulicky,
+/// takze kazda ma nejvys dva sousedy a cara jde i pres spicky. Dal nez [reach] (podil sirky
+/// hledacku) se nespojuje. Obrys zustane otevreny, uzavre se jen kdyz jsou jeho konce u sebe
+/// stejne blizko jako ostatni kulicky.
 List<(int, int)> linkDots(List<Dot> dots, double reach, {double aspect = 0.75}) {
-  double dist(int a, int b) {
-    final d = dots[a].at - dots[b].at;
-    return Offset(d.dx, d.dy / aspect).distance;
-  }
-
-  final pairs = <(double, int, int)>[
-    for (var a = 0; a < dots.length; a++)
-      for (var b = a + 1; b < dots.length; b++)
-        if (dots[a].color == dots[b].color && dist(a, b) <= reach) (dist(a, b), a, b),
-  ]..sort((x, y) => x.$1.compareTo(y.$1));
-  final degree = List<int>.filled(dots.length, 0);
-  final group = [for (var i = 0; i < dots.length; i++) i];
-  int root(int i) {
-    while (group[i] != i) {
-      i = group[i] = group[group[i]];
-    }
-    return i;
-  }
-
   final out = <(int, int)>[];
-  final lengths = <int, List<double>>{};
-  for (final (d, a, b) in pairs) {
-    if (degree[a] > 1 || degree[b] > 1) continue;
-    final ra = root(a), rb = root(b);
-    if (ra == rb) continue; // zatim zadne smycky
-    group[ra] = rb;
-    degree[a]++;
-    degree[b]++;
-    out.add((a, b));
-    lengths[rb] = [...?lengths[rb], ...?lengths.remove(ra), d];
-  }
-  for (final (d, a, b) in pairs) {
-    if (degree[a] != 1 || degree[b] != 1 || root(a) != root(b)) continue;
-    final l = [...lengths[root(a)]!]..sort();
-    if (l.length < 3 || d > l[l.length ~/ 2] * 1.6) continue;
-    degree[a]++;
-    degree[b]++;
-    out.add((a, b));
+  for (final color in {for (final d in dots) d.color}) {
+    final ids = [for (var i = 0; i < dots.length; i++) if (dots[i].color == color) i];
+    final n = ids.length;
+    if (n < 2) continue;
+    final dist = Float64List(n * n);
+    for (var a = 0; a < n; a++) {
+      for (var b = 0; b < n; b++) {
+        final d = dots[ids[a]].at - dots[ids[b]].at;
+        dist[a * n + b] = Offset(d.dx, d.dy / aspect).distance;
+      }
+    }
+    // preruseni cary stoji vic nez kterekoli povolene spojeni; n = volny konec, ten je zadarmo
+    final gap = reach * 1.6;
+    double cost(int a, int b) {
+      if (a == n || b == n) return 0;
+      final d = dist[a * n + b];
+      return d <= reach ? d : gap;
+    }
+
+    // zacatek: vzdy nejblizsi dalsi kulicka
+    final left = {for (var k = 1; k < n; k++) k};
+    final t = [n, 0];
+    while (left.isNotEmpty) {
+      final from = t.last;
+      final next = left.reduce((a, b) => dist[from * n + b] < dist[from * n + a] ? b : a);
+      left.remove(next);
+      t.add(next);
+    }
+    // vylepsovani: prevraceni useku a presun kratkych useku jinam
+    final m = t.length;
+    for (var pass = 0; pass < 24; pass++) {
+      var better = false;
+      for (var i = 0; i < m - 1; i++) {
+        for (var j = i + 2; j < m; j++) {
+          if (i == 0 && j == m - 1) continue;
+          final a = t[i], b = t[i + 1], c = t[j], e = t[(j + 1) % m];
+          if (cost(a, c) + cost(b, e) < cost(a, b) + cost(c, e) - 1e-9) {
+            t.setRange(i + 1, j + 1, t.sublist(i + 1, j + 1).reversed.toList());
+            better = true;
+          }
+        }
+      }
+      for (var len = 1; len <= 3 && len < m - 2; len++) {
+        for (var i = 1; i + len <= m; i++) {
+          final a = t[i - 1], b = t[i], c = t[i + len - 1], e = t[(i + len) % m];
+          final gain = cost(a, b) + cost(c, e) - cost(a, e);
+          if (gain <= 1e-9) continue;
+          var best = 1e-9, at = -1;
+          var flip = false;
+          for (var j = 0; j < m; j++) {
+            if (j >= i - 1 && j < i + len) continue;
+            final x = t[j], y = t[(j + 1) % m];
+            final keep = gain + cost(x, y) - cost(x, b) - cost(c, y);
+            final turned = gain + cost(x, y) - cost(x, c) - cost(b, y);
+            if (keep > best) (best, at, flip) = (keep, j, false);
+            if (turned > best) (best, at, flip) = (turned, j, true);
+          }
+          if (at < 0) continue;
+          final part = t.sublist(i, i + len);
+          t.removeRange(i, i + len);
+          t.insertAll(at < i ? at + 1 : at + 1 - len, flip ? part.reversed.toList() : part);
+          better = true;
+        }
+      }
+      if (!better) break;
+    }
+    // cara se rozdeli tam, kde je mezera moc velka
+    final z = t.indexOf(n);
+    final path = [...t.sublist(z + 1), ...t.sublist(0, z)];
+    var start = 0;
+    for (var k = 1; k <= n; k++) {
+      if (k < n && dist[path[k - 1] * n + path[k]] <= reach) {
+        out.add((ids[path[k - 1]], ids[path[k]]));
+        continue;
+      }
+      if (k - start > 3) {
+        final l = [for (var q = start + 1; q < k; q++) dist[path[q - 1] * n + path[q]]]..sort();
+        final d = dist[path[start] * n + path[k - 1]];
+        if (d <= reach && d <= l[l.length ~/ 2] * 1.6) out.add((ids[path[k - 1]], ids[path[start]]));
+      }
+      start = k;
+    }
   }
   return out;
 }
