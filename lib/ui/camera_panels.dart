@@ -55,7 +55,7 @@ extension _Panels on CameraPageState {
       setup.tool >= 0,
       setup.fx.any((e) => e != null),
       view.ghost != null,
-      setup.points.isNotEmpty,
+      setup.points.isNotEmpty || setup.dots.isNotEmpty,
       setup.grid > 0,
     ];
     return SizedBox(
@@ -67,7 +67,7 @@ extension _Panels on CameraPageState {
               behavior: HitTestBehavior.opaque,
               onTap: () => edit(() {
                 panel = panel == i ? -1 : i;
-                if (panel != 3) view.selected = -1;
+                if (panel != 3) view.selected = view.dotSel = -1;
               }),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Padding(
@@ -208,7 +208,7 @@ extension _Panels on CameraPageState {
             shots.isEmpty ? null : () async => setGhost(await File(shots.last.original).readAsBytes()),
             icon: Icons.history_rounded),
         if (has) ...[
-          _Box('Otočit', false, () => edit(() => ghostRot = (ghostRot + 1) % 4), icon: Icons.rotate_90_degrees_cw_outlined),
+          _Box('Otočit', false, () => edit(() => setup.ghostRot = (setup.ghostRot + 1) % 4), icon: Icons.rotate_90_degrees_cw_outlined),
           _Box('Odebrat', false, clearGhost, icon: Icons.close_rounded),
         ],
       ]),
@@ -228,26 +228,100 @@ extension _Panels on CameraPageState {
       else
         _hint('Vyber fotku, třeba roh střechy. Zůstane průhledně v obraze a další fotku podle ní přesně srovnáš.'),
       _row([
+        if (has) ...[
+          _Box('Hýbat fotkou', setup.ghostMove, () => edit(() => setup.ghostMove = !setup.ghostMove), icon: Icons.open_with_rounded),
+          if (ghostMoved) _Box('Vrátit na místo', false, resetGhost, icon: Icons.filter_center_focus_rounded),
+        ],
         _Box('Rozdíl', setup.ghostDiff, has ? () => edit(() => setup.ghostDiff = !setup.ghostDiff) : null, icon: Icons.contrast_rounded),
         _Box('Vždy poslední fotka', setup.ghostFollow, () => edit(() => setup.ghostFollow = !setup.ghostFollow),
             icon: Icons.burst_mode_outlined),
+        if (has && setup.ghostMove) ...[
+          _Box('', false, () => tuneGhost(x: -0.002), icon: Icons.arrow_back_rounded),
+          _Box('', false, () => tuneGhost(y: -0.0015), icon: Icons.arrow_upward_rounded),
+          _Box('', false, () => tuneGhost(y: 0.0015), icon: Icons.arrow_downward_rounded),
+          _Box('', false, () => tuneGhost(x: 0.002), icon: Icons.arrow_forward_rounded),
+          _Box('', false, () => tuneGhost(zoom: 1 / 1.01), icon: Icons.remove_rounded),
+          _Box('', false, () => tuneGhost(zoom: 1.01), icon: Icons.add_rounded),
+          _Box('', false, () => tuneGhost(turn: -pi / 720), icon: Icons.rotate_left_rounded),
+          _Box('', false, () => tuneGhost(turn: pi / 720), icon: Icons.rotate_right_rounded),
+        ],
       ]),
     ]);
   }
 
   Widget _pointPanel() {
-    final sel = view.selected;
+    final dots = setup.dotMode;
+    final sel = dots ? view.dotSel : view.selected;
     Widget arrow(IconData i, double x, double y) => _Box('', false, sel < 0 ? null : () => nudge(x, y), icon: i);
+    final arrows = [
+      arrow(Icons.arrow_back_rounded, -0.0015, 0),
+      arrow(Icons.arrow_upward_rounded, 0, -0.0011),
+      arrow(Icons.arrow_downward_rounded, 0, 0.0011),
+      arrow(Icons.arrow_forward_rounded, 0.0015, 0),
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _hint('Klepnutím do obrazu přidáš bod, tahem ho posuneš. Body zůstanou i pro další fotku.'),
       _row([
-        arrow(Icons.arrow_back_rounded, -0.0015, 0),
-        arrow(Icons.arrow_upward_rounded, 0, -0.0011),
-        arrow(Icons.arrow_downward_rounded, 0, 0.0011),
-        arrow(Icons.arrow_forward_rounded, 0.0015, 0),
-        _Box('Smazat bod', false, sel < 0 ? null : () => removePoint(sel)),
-        _Box('Smazat všechny', false, setup.points.isEmpty ? null : () => removePoint()),
+        _Box('Kříže', !dots, () => edit(() => setup.dotMode = false), icon: Icons.add_circle_outline_rounded),
+        _Box('Kuličky', dots, () => edit(() => setup.dotMode = true), icon: Icons.scatter_plot_outlined),
+        if (dots)
+          for (var i = 0; i < kDotColors.length; i++)
+            Semantics(
+              button: true,
+              selected: setup.dotColor == i,
+              label: tr('Barva {0}', [i + 1]),
+              child: GestureDetector(
+                key: ValueKey('dot_$i'),
+                behavior: HitTestBehavior.opaque,
+                // s vybranou kulickou prebarvi ji, jinak plati pro dalsi
+                onTap: () => edit(() {
+                  setup.dotColor = i;
+                  if (sel >= 0) {
+                    setup.dots = [
+                      for (var k = 0; k < setup.dots.length; k++) k == sel ? Dot(setup.dots[k].at, i) : setup.dots[k],
+                    ];
+                  }
+                }),
+                child: Container(
+                  width: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      border: Border.all(color: setup.dotColor == i ? Colors.white : Colors.white24, width: setup.dotColor == i ? 2 : 1.2)),
+                  child: CircleAvatar(radius: 6, backgroundColor: kDotColors[i]),
+                ),
+              ),
+            ),
       ]),
+      if (dots)
+        _row([
+          _Box('Spojovat', setup.dotLink, () => edit(() => setup.dotLink = !setup.dotLink), icon: Icons.timeline_rounded),
+          _Box('Zpět', false, canUndoDots ? undoDots : null, icon: Icons.undo_rounded),
+          _Box('Smazat kuličku', false, sel < 0 ? null : () => removeDot(sel)),
+          _Box('Smazat všechny', false, setup.dots.isEmpty ? null : () => removeDot()),
+          ...arrows,
+        ])
+      else
+        _row([
+          ...arrows,
+          _Box('Smazat bod', false, sel < 0 ? null : () => removePoint(sel)),
+          _Box('Smazat všechny', false, setup.points.isEmpty ? null : () => removePoint()),
+        ]),
+      if (!dots)
+        _hint('Klepnutím do obrazu přidáš bod, tahem ho posuneš. Body zůstanou i pro další fotku.')
+      else if (!setup.dotLink)
+        _hint('Klepáním přidáváš kuličky, tahem prstu obtáhneš celý tvar. Každá barva je vlastní obrys.')
+      else
+        SizedBox(
+          height: 42,
+          child: Row(children: [
+            const SizedBox(width: 14),
+            const Text('Dosah spojení', style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Expanded(child: _Slide(setup.dotReach, 0.04, 0.9, (v) => edit(() => setup.dotReach = v))),
+            SizedBox(
+                width: 46,
+                child: Text('${(setup.dotReach * 100).round()} %',
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800))),
+          ]),
+        ),
     ]);
   }
 

@@ -12,6 +12,7 @@ import 'package:dithr/engine/looks.dart';
 import 'package:dithr/engine/frame.dart';
 import 'package:dithr/engine/pipeline.dart';
 import 'package:dithr/media/media.dart';
+import 'package:dithr/ui/camera_guides.dart';
 import 'package:dithr/ui/camera_page.dart';
 import 'package:dithr/ui/editor_page.dart';
 import 'package:dithr/ui/export_screen.dart';
@@ -575,6 +576,17 @@ Future<void> _run() async {
     c.setZoom(2);
     c.setEv(1);
     c.focusAt(const Offset(0.4, 0.6));
+    c.lockFocusAt(const Offset(0.3, 0.4));
+    await _wait(500);
+    c.focusAt(const Offset(0.7, 0.3)); // se zamcenou ostrosti jen jas
+    check(c.view.focus == const Offset(0.3, 0.4) && c.view.expo == const Offset(0.7, 0.3), 'oddeleni ostrosti a jasu');
+    c.setAeLock(true);
+    c.edit(() => c.setup
+      ..dotLink = true
+      ..dots = [for (var i = 0; i < 9; i++) Dot(Offset(0.2 + i * 0.07, 0.8 - (i < 5 ? i : 8 - i) * 0.1), i ~/ 5)]);
+    await _wait(1200);
+    await shot('31_fotak_zamek');
+    c.unlock();
     c.toggleLock();
     await _wait(800);
     c.shoot();

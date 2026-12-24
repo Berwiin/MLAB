@@ -71,6 +71,16 @@ class CameraSetup {
   bool level = false;
   bool histogram = false;
   List<Offset> points = [];
+  bool dotMode = false; // zalozka Body: false krize, true kulicky
+  List<Dot> dots = [];
+  int dotColor = 0;
+  bool dotLink = false;
+  double dotReach = 0.25; // nejdelsi spojeni, podil sirky hledacku
+  bool ghostMove = true; // prstem jde s prekryvem hybat
+  Offset ghostShift = Offset.zero;
+  double ghostScale = 1;
+  double ghostAngle = 0;
+  int ghostRot = 0; // rucni otoceni po ctvrtkach
   double ghostOpacity = 0.5;
   bool ghostDiff = false;
   bool ghostFollow = false; // kazda nova fotka se stane prekryvem
@@ -98,6 +108,17 @@ class CameraSetup {
         'level': level,
         'histogram': histogram,
         'points': [for (final o in points) [o.dx, o.dy]],
+        'dotMode': dotMode,
+        'dots': [for (final d in dots) [d.at.dx, d.at.dy, d.color]],
+        'dotColor': dotColor,
+        'dotLink': dotLink,
+        'dotReach': dotReach,
+        'ghostMove': ghostMove,
+        'ghostX': ghostShift.dx,
+        'ghostY': ghostShift.dy,
+        'ghostScale': ghostScale,
+        'ghostAngle': ghostAngle,
+        'ghostRot': ghostRot,
         'ghostOpacity': ghostOpacity,
         'ghostDiff': ghostDiff,
         'ghostFollow': ghostFollow,
@@ -120,6 +141,20 @@ class CameraSetup {
     level = j['level'] == true;
     histogram = j['histogram'] == true;
     points = [for (final o in j['points'] as List? ?? const []) Offset((o[0] as num).toDouble(), (o[1] as num).toDouble())];
+    double x(String k, double d) => (j[k] as num?)?.toDouble() ?? d;
+    dotMode = j['dotMode'] == true;
+    dots = [
+      for (final o in j['dots'] as List? ?? const [])
+        Dot(Offset((o[0] as num).toDouble(), (o[1] as num).toDouble()), clampInt((o[2] as num).toInt(), 0, kDotColors.length - 1))
+    ];
+    dotColor = clampInt(i('dotColor', 0), 0, kDotColors.length - 1);
+    dotLink = j['dotLink'] == true;
+    dotReach = x('dotReach', 0.25);
+    ghostMove = j['ghostMove'] != false;
+    ghostShift = Offset(x('ghostX', 0), x('ghostY', 0));
+    ghostScale = x('ghostScale', 1);
+    ghostAngle = x('ghostAngle', 0);
+    ghostRot = i('ghostRot', 0);
     ghostOpacity = ((j['ghostOpacity'] as num?) ?? 0.5).toDouble().clamp(0.0, 1.0).toDouble();
     ghostDiff = j['ghostDiff'] == true;
     ghostFollow = j['ghostFollow'] == true;
@@ -184,7 +219,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   CameraInfo? info;
   CameraFail? fail;
   bool front = false;
-  bool locked = false;
+  bool afLock = false; // ostrost zustava, jak je
+  bool aeLock = false; // jas taky
+  bool wbLock = false;
+  bool get locked => afLock && aeLock && wbLock;
   double zoom = 1;
   double ev = 0;
   bool evOpen = false;
@@ -195,7 +233,6 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool shooting = false;
   bool flashOn = false;
   int turn = 0;
-  int ghostRot = 0; // rucni otoceni prekryvu
   double liveFps = 0;
 
   int _run = 0; // cislo bezici smycky
@@ -226,7 +263,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   void dispose() {
     _gone = true;
     WidgetsBinding.instance.removeObserver(this);
-    for (final t in [_saveTimer, _focusTimer, _autoTimer, _countTimer]) {
+    for (final t in [_saveTimer, _focusTimer, _autoTimer, _countTimer, _noteTimer]) {
       t?.cancel();
     }
     _saveNow();
@@ -300,7 +337,13 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       ..points = setup.points
       ..ghostOpacity = setup.ghostOpacity
       ..ghostDiff = setup.ghostDiff
-      ..level = setup.level;
+      ..level = setup.level
+      ..dots = setup.dots
+      ..links = setup.dotLink ? linkDots(setup.dots, setup.dotReach) : const []
+      ..ghostShift = setup.ghostShift
+      ..ghostScale = setup.ghostScale
+      ..ghostAngle = setup.ghostAngle;
+    if (view.dotSel >= setup.dots.length) view.dotSel = -1;
     if (!setup.histogram) view.histogram = null;
     if (view.selected >= setup.points.length) view.selected = -1;
     _placeGhost();
@@ -320,7 +363,9 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         fail = null;
         zoom = 1;
         ev = 0;
-        locked = false;
+        afLock = aeLock = wbLock = false;
+        view.focus = view.expo = null;
+        view.afLock = view.aeLock = false;
       });
       _loop(my);
     } on CameraFail catch (e) {
@@ -442,6 +487,19 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     }
   }
 
+  String note = '';
+  Timer? _noteTimer;
+
+  /// Kratka zprava nahore v hledacku, dole by zakryla spoust.
+  void _say(String t) {
+    if (!mounted) return;
+    setState(() => note = t);
+    _noteTimer?.cancel();
+    _noteTimer = Timer(const Duration(milliseconds: 3200), () {
+      if (mounted) setState(() => note = '');
+    });
+  }
+
   Future<void> _quiet(Future<void> f) async {
     try {
       await f;
@@ -460,24 +518,101 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     _quiet(LiveCamera.ev(v));
   }
 
-  void toggleLock() {
-    setState(() => locked = !locked);
-    _quiet(LiveCamera.lock(locked));
-    showToast(context, tr(locked ? 'Ostrost, expozice a barvy jsou zamčené' : 'Ostrost, expozice a barvy se zase řídí samy'));
-  }
+  // ----- ostrost a jas -----
 
-  void focusAt(Offset p) {
-    if (info == null) return;
-    if (locked) _quiet(LiveCamera.lock(false));
-    setState(() => locked = false);
-    view.focus = p;
-    _tick.value++;
-    _quiet(LiveCamera.focus(p.dx, p.dy));
+  bool get _split => view.focus != null && view.expo != null && view.focus != view.expo;
+
+  void _meter({bool refocus = false, bool remeter = false}) {
+    final f = view.focus, e = view.expo;
+    view
+      ..afLock = afLock
+      ..aeLock = aeLock;
+    if (!_gone) _tick.value++;
+    _quiet(LiveCamera.meter(
+        fx: f?.dx,
+        fy: f?.dy,
+        ex: e?.dx,
+        ey: e?.dy,
+        refocus: refocus,
+        remeter: remeter,
+        afLock: afLock,
+        aeLock: aeLock,
+        wbLock: wbLock));
+    // znacky zmizi, kdyz neni nic zamcene ani oddelene
     _focusTimer?.cancel();
-    _focusTimer = Timer(const Duration(milliseconds: 1200), () {
-      view.focus = null;
+    if (afLock || aeLock || _split) return;
+    _focusTimer = Timer(const Duration(milliseconds: 2500), () {
+      view.focus = view.expo = null;
       if (!_gone) _tick.value++;
     });
+  }
+
+  /// Zamek nahore: vsechno najednou, nebo zase automatika.
+  void toggleLock() {
+    final on = !locked;
+    setState(() => afLock = aeLock = wbLock = on);
+    if (!on) view.focus = view.expo = null;
+    _meter(refocus: !on, remeter: !on);
+    _say(tr(on ? 'Ostrost, expozice a barvy jsou zamčené' : 'Ostrost, expozice a barvy se zase řídí samy'));
+  }
+
+  /// Klepnuti: zaostri a zmeri jas. Se zamcenou ostrosti meni uz jen jas.
+  void focusAt(Offset p) {
+    if (info == null) return;
+    if (afLock) {
+      view.expo = p;
+      _meter(remeter: true);
+      return;
+    }
+    view.focus = view.expo = p;
+    setState(() => wbLock = false);
+    _meter(refocus: true, remeter: true);
+  }
+
+  /// Podrzeni: ostrost se zamkne tady. Jas se dal ridi zvlast.
+  void lockFocusAt(Offset p) {
+    if (info == null) return;
+    HapticFeedback.mediumImpact();
+    view.focus = p;
+    if (!aeLock || view.expo == null) view.expo = p;
+    setState(() => afLock = true);
+    if (!_taught) _say(tr('Ostrost je zamčená. Sluníčko přetáhni tam, odkud se má měřit jas.'));
+    _taught = true;
+    _meter(refocus: true, remeter: !aeLock);
+  }
+
+  bool _taught = false;
+
+  void setAfLock(bool v) {
+    setState(() => afLock = v);
+    if (!v) view.focus = view.expo ?? view.focus;
+    _meter(refocus: !v);
+  }
+
+  void setAeLock(bool v) {
+    setState(() => aeLock = v);
+    _meter(remeter: !v);
+  }
+
+  /// Zpatky na plnou automatiku.
+  void unlock() {
+    setState(() => afLock = aeLock = wbLock = false);
+    view.focus = view.expo = null;
+    _meter(refocus: true, remeter: true);
+  }
+
+  int _metered = 0;
+
+  /// Tazeni znacky jasu nebo ostrosti, fotaku se posila jen parkrat za sekundu.
+  void _dragMeter(Offset p, {bool end = false}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_marker == 1) view.expo = p;
+    if (_marker == 2) view.focus = p;
+    _tick.value++;
+    if (!end && now - _metered < 140) return;
+    _metered = now;
+    _meter(refocus: _marker == 2, remeter: _marker == 1);
+    if (end && mounted) setState(() {});
   }
 
   void flip() {
@@ -504,19 +639,35 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     final g = view.ghost;
     if (g == null) return;
     final wide = g.width > g.height;
-    view.ghostTurn = ((wide == turn.isOdd ? turn : (wide ? 1 : 0)) + ghostRot) % 4;
+    view.ghostTurn = ((wide == turn.isOdd ? turn : (wide ? 1 : 0)) + setup.ghostRot) % 4;
   }
 
   Future<void> setGhost(Uint8List bytes) async {
     try {
-      ghostRot = 0;
+      setup.ghostRot = 0;
+      resetGhost();
       await _loadGhost(bytes);
       await (await _file('camera_ghost.jpg')).writeAsBytes(bytes);
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted) showToast(context, tr(e.toString().replaceFirst('Exception: ', '')));
+      if (mounted) _say(tr(e.toString().replaceFirst('Exception: ', '')));
     }
   }
+
+  void resetGhost() => edit(() {
+        setup.ghostShift = Offset.zero;
+        setup.ghostScale = 1;
+        setup.ghostAngle = 0;
+      });
+
+  bool get ghostMoved => setup.ghostShift != Offset.zero || setup.ghostScale != 1 || setup.ghostAngle != 0;
+
+  /// Jemne doladeni prekryvu tlacitky.
+  void tuneGhost({double x = 0, double y = 0, double zoom = 1, double turn = 0}) => edit(() {
+        setup.ghostShift += Offset(x, y);
+        setup.ghostScale = (setup.ghostScale * zoom).clamp(0.2, 10.0).toDouble();
+        setup.ghostAngle += turn;
+      });
 
   Future<void> pickGhost() async {
     final f = await _picker.pickImage(source: ImageSource.gallery);
@@ -626,7 +777,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       _work = _work.then((_) => _finish(s));
       if (setup.ghostFollow) setGhost(await File(path).readAsBytes());
     } catch (e) {
-      if (mounted) showToast(context, tr(e.toString()));
+      if (mounted) _say(tr(e.toString()));
     } finally {
       if (mounted) setState(() => shooting = false);
     }
@@ -646,7 +797,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       s.file = out;
     } catch (e) {
       s.error = e.toString();
-      if (mounted) showToast(context, tr('Uložení selhalo: {0}', [e]));
+      if (mounted) _say(tr('Uložení selhalo: {0}', [e]));
     }
     if (mounted) setState(() {});
   }
@@ -681,9 +832,73 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   static Offset _clamp(Offset o) => Offset(o.dx.clamp(0.0, 1.0).toDouble(), o.dy.clamp(0.0, 1.0).toDouble());
 
+  // ----- kulicky -----
+
+  final _undo = <List<Dot>>[];
+
+  void _editDots(VoidCallback f) {
+    _undo.add([...setup.dots]);
+    if (_undo.length > 60) _undo.removeAt(0);
+    edit(f);
+  }
+
+  void undoDots() {
+    if (_undo.isEmpty) return;
+    edit(() {
+      setup.dots = _undo.removeLast();
+      view.dotSel = -1;
+    });
+  }
+
+  bool get canUndoDots => _undo.isNotEmpty;
+
+  static const maxDots = 200;
+
+  void addDot(Offset p, {bool snapshot = true}) {
+    if (setup.dots.length >= maxDots) {
+      _say(tr('Kuliček může být nejvýš {0}', [maxDots]));
+      return;
+    }
+    void add() => setup.dots = [...setup.dots, Dot(p, setup.dotColor)];
+    snapshot ? _editDots(add) : edit(add);
+  }
+
+  int _dotAt(Offset o, Size s, double near) {
+    var best = -1;
+    for (var i = 0; i < setup.dots.length; i++) {
+      final a = setup.dots[i].at;
+      final k = (Offset(a.dx * s.width, a.dy * s.height) - o).distance;
+      if (k < near) {
+        near = k;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  void _moveDot(int i, Offset p) => setup.dots = [
+        for (var k = 0; k < setup.dots.length; k++) k == i ? Dot(p, setup.dots[k].color) : setup.dots[k],
+      ];
+
+  void removeDot([int? i]) => _editDots(() {
+        setup.dots = i == null ? [] : ([...setup.dots]..removeAt(i));
+        view.dotSel = -1;
+      });
+
   void _tap(Offset o, Size s) {
     final p = _clamp(Offset(o.dx / s.width, o.dy / s.height));
     if (panel != 3) return focusAt(p);
+    if (setup.dotMode) {
+      final hit = _dotAt(o, s, 13);
+      if (hit >= 0) {
+        setState(() => view.dotSel = view.dotSel == hit ? -1 : hit);
+      } else {
+        view.dotSel = -1;
+        addDot(p);
+      }
+      _tick.value++;
+      return;
+    }
     final hit = _pointAt(o, s);
     if (hit >= 0) {
       setState(() => view.selected = view.selected == hit ? -1 : hit);
@@ -693,12 +908,18 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         view.selected = setup.points.length - 1;
       });
     } else {
-      showToast(context, tr('Bodů může být nejvýš 12'));
+      _say(tr('Bodů může být nejvýš 12'));
     }
     _tick.value++;
   }
 
+  /// Sipky: posune vybrany bod nebo kulicku.
   void nudge(double dx, double dy) {
+    if (setup.dotMode) {
+      final i = view.dotSel;
+      if (i >= 0 && i < setup.dots.length) edit(() => _moveDot(i, _clamp(setup.dots[i].at + Offset(dx, dy))));
+      return;
+    }
     final i = view.selected;
     if (i < 0 || i >= setup.points.length) return;
     edit(() => setup.points[i] = _clamp(setup.points[i] + Offset(dx, dy)));
@@ -714,49 +935,136 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       });
 
   Offset? _grip; // posun prstu proti bodu, bod pod prst neposkoci
+  int _marker = 0; // tazena znacka: 1 jas, 2 ostrost
+  bool _trace = false; // tahem se kladou kulicky
+  Offset? _lastDot;
+  // stav prekryvu na zacatku tahu
+  bool _moving = false;
+  Offset _from = Offset.zero, _shiftFrom = Offset.zero;
+  double _scaleFrom = 1, _angleFrom = 0;
 
   void _scaleStart(ScaleStartDetails d, Size s) {
     _zoomFrom = zoom;
     _fingers = d.pointerCount;
     _drag = 0;
     _grip = null;
-    if (panel == 3 && d.pointerCount == 1) {
-      final hit = _pointAt(d.localFocalPoint, s);
-      if (hit >= 0) {
-        view.selected = hit;
-        final p = setup.points[hit];
-        _grip = Offset(p.dx * s.width, p.dy * s.height) - d.localFocalPoint;
+    _marker = 0;
+    _moving = _trace = false;
+    final o = d.localFocalPoint;
+    Offset px(Offset p) => Offset(p.dx * s.width, p.dy * s.height);
+    if (d.pointerCount == 1 && panel == 3) {
+      final i = setup.dotMode ? _dotAt(o, s, 24) : _pointAt(o, s);
+      if (i >= 0) {
+        final p = setup.dotMode ? setup.dots[i].at : setup.points[i];
+        if (setup.dotMode) {
+          _undo.add([...setup.dots]);
+          view.dotSel = i;
+        } else {
+          view.selected = i;
+        }
+        _grip = px(p) - o;
         view.loupe = p;
         setState(() {});
+      } else if (setup.dotMode) {
+        _trace = true;
+        _lastDot = null;
       }
+      return;
+    }
+    if (d.pointerCount == 1) {
+      final e = view.expo, f = view.focus;
+      if (e != null && (px(e) - o).distance < 30) {
+        _marker = 1;
+        _grip = px(e) - o;
+        return;
+      }
+      if (f != null && (px(f) - o).distance < 40) {
+        _marker = 2;
+        _grip = px(f) - o;
+        return;
+      }
+    }
+    if (panel == 2 && setup.ghostMove && view.ghost != null) {
+      _moving = true;
+      _from = o;
+      _shiftFrom = setup.ghostShift;
+      _scaleFrom = setup.ghostScale;
+      _angleFrom = setup.ghostAngle;
     }
   }
 
   void _scaleUpdate(ScaleUpdateDetails d, Size s) {
+    if (_moving) {
+      // jeden prst posouva, dva i zvetsuji a otaceji kolem mista mezi prsty
+      final scale = (_scaleFrom * d.scale).clamp(0.2, 10.0).toDouble();
+      final k = scale / _scaleFrom;
+      const dead = 0.05; // male pootoceni pri zvetsovani se nepocita
+      final a = d.rotation.abs() < dead ? 0.0 : d.rotation - dead * d.rotation.sign;
+      final c = Offset(s.width * (0.5 + _shiftFrom.dx), s.height * (0.5 + _shiftFrom.dy)) - _from;
+      final at = d.localFocalPoint + Offset(c.dx * cos(a) - c.dy * sin(a), c.dx * sin(a) + c.dy * cos(a)) * k;
+      edit(() {
+        setup.ghostScale = scale;
+        setup.ghostAngle = _angleFrom + a;
+        setup.ghostShift = Offset(at.dx / s.width - 0.5, at.dy / s.height - 0.5);
+      });
+      return;
+    }
     if (d.pointerCount > 1) {
       _fingers = 2;
       if (view.loupe == null) setZoom(_zoomFrom * d.scale);
       return;
     }
-    final g = _grip;
-    if (g != null && view.selected >= 0) {
-      final o = d.localFocalPoint + g;
-      final p = _clamp(Offset(o.dx / s.width, o.dy / s.height));
+    final o = d.localFocalPoint + (_grip ?? Offset.zero);
+    final p = _clamp(Offset(o.dx / s.width, o.dy / s.height));
+    if (_marker > 0) return _dragMeter(p);
+    if (_trace) {
+      // obtazeni tahem: kulicka kazdych par milimetru
+      final last = _lastDot;
       view.loupe = p;
-      edit(() => setup.points[view.selected] = p);
+      if (last == null || (last - o).distance > 24) {
+        if (setup.dots.length < CameraPageState.maxDots) addDot(p, snapshot: last == null);
+        _lastDot = o;
+      }
+      _tick.value++;
+      return;
+    }
+    if (_grip != null) {
+      view.loupe = p;
+      edit(() {
+        if (setup.dotMode && view.dotSel >= 0) _moveDot(view.dotSel, p);
+        if (!setup.dotMode && view.selected >= 0) setup.points[view.selected] = p;
+      });
     } else {
       _drag += d.focalPointDelta.dx;
     }
   }
 
   void _scaleEnd(ScaleEndDetails d) {
-    if (view.loupe != null) {
+    if (_marker > 0) {
+      _dragMeter((_marker == 1 ? view.expo : view.focus) ?? const Offset(0.5, 0.5), end: true);
+    } else if (view.loupe != null) {
       setState(() => view.loupe = null);
       _tick.value++;
-    } else if (_fingers == 1 && panel != 3 && _drag.abs() > 50) {
+    } else if (!_moving && _fingers == 1 && panel != 3 && _drag.abs() > 50) {
       stepFx(_drag < 0 ? 1 : -1);
     }
+    _marker = 0;
+    _moving = _trace = false;
     _grip = null;
+  }
+
+  /// Podrzet = zamknout ostrost. Kdo prst nepusti a tahne dal, vybira rovnou misto pro jas.
+  void _hold(Offset o, Size s) => lockFocusAt(_clamp(Offset(o.dx / s.width, o.dy / s.height)));
+
+  void _holdMove(Offset o, Offset from, Size s) {
+    if (_marker == 0 && from.distance < 18) return;
+    _marker = 1;
+    _dragMeter(_clamp(Offset(o.dx / s.width, o.dy / s.height)));
+  }
+
+  void _holdEnd() {
+    if (_marker == 1) _dragMeter(view.expo!, end: true);
+    _marker = 0;
   }
 
   // ----- obrazovka -----
@@ -855,6 +1163,9 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
             onScaleStart: (d) => _scaleStart(d, s),
             onScaleUpdate: (d) => _scaleUpdate(d, s),
             onScaleEnd: _scaleEnd,
+            onLongPressStart: panel == 3 || info == null ? null : (d) => _hold(d.localPosition, s),
+            onLongPressMoveUpdate: (d) => _holdMove(d.localPosition, d.localOffsetFromOrigin, s),
+            onLongPressEnd: (_) => _holdEnd(),
             child: Stack(fit: StackFit.expand, children: [
               RepaintBoundary(child: CustomPaint(painter: CameraPainter(view, kAccent, repaint: _tick))),
               if (info == null)
@@ -865,6 +1176,33 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   child: Text('$countdown',
                       style: const TextStyle(
                           color: Colors.white, fontSize: 120, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 18)])),
+                ),
+              if (info != null && (afLock || aeLock || _split))
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Row(children: [
+                    _Box('OSTROST', afLock, () => setAfLock(!afLock), icon: afLock ? Icons.lock_rounded : Icons.lock_open_rounded),
+                    const SizedBox(width: 6),
+                    _Box('JAS', aeLock, () => setAeLock(!aeLock), icon: aeLock ? Icons.lock_rounded : Icons.lock_open_rounded),
+                    const SizedBox(width: 6),
+                    _Box('AUTO', false, unlock),
+                  ]),
+                ),
+              if (note.isNotEmpty)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  top: 54,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        color: Colors.black.withOpacity(0.72),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Text(note, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3)),
+                      ),
+                    ),
+                  ),
                 ),
               Positioned(left: 0, right: 0, bottom: 8, child: evOpen ? _evRow() : _zoomRow()),
             ]),

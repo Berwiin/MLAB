@@ -26,19 +26,91 @@ const List<String> kGridNames = [
 /// Mrizky, ktere jde otacet (spirala a trojuhelniky miri do jednoho rohu).
 bool gridTurns(int g) => g == 5 || g == 7;
 
+/// Barvy kulicek na obtazeni tvaru.
+const List<Color> kDotColors = [
+  Color(0xFFFF3B30),
+  Color(0xFF34D43A),
+  Color(0xFFFFD60A),
+  Color(0xFF30C8FF),
+  Color(0xFFFF4FD8),
+  Colors.white,
+];
+
+/// Mala barevna kulicka, poloha 0..1 v hledacku.
+class Dot {
+  final Offset at;
+  final int color;
+  const Dot(this.at, this.color);
+}
+
+/// Spojeni kulicek do obrysu. Spojuji se nejblizsi kulicky stejne barvy, kazda ma nejvys dva
+/// sousedy a dal nez [reach] (podil sirky hledacku) se nespojuji. Obrys zustane otevreny,
+/// uzavre se jen kdyz jsou jeho konce u sebe stejne blizko jako ostatni kulicky.
+List<(int, int)> linkDots(List<Dot> dots, double reach, {double aspect = 0.75}) {
+  double dist(int a, int b) {
+    final d = dots[a].at - dots[b].at;
+    return Offset(d.dx, d.dy / aspect).distance;
+  }
+
+  final pairs = <(double, int, int)>[
+    for (var a = 0; a < dots.length; a++)
+      for (var b = a + 1; b < dots.length; b++)
+        if (dots[a].color == dots[b].color && dist(a, b) <= reach) (dist(a, b), a, b),
+  ]..sort((x, y) => x.$1.compareTo(y.$1));
+  final degree = List<int>.filled(dots.length, 0);
+  final group = [for (var i = 0; i < dots.length; i++) i];
+  int root(int i) {
+    while (group[i] != i) {
+      i = group[i] = group[group[i]];
+    }
+    return i;
+  }
+
+  final out = <(int, int)>[];
+  final lengths = <int, List<double>>{};
+  for (final (d, a, b) in pairs) {
+    if (degree[a] > 1 || degree[b] > 1) continue;
+    final ra = root(a), rb = root(b);
+    if (ra == rb) continue; // zatim zadne smycky
+    group[ra] = rb;
+    degree[a]++;
+    degree[b]++;
+    out.add((a, b));
+    lengths[rb] = [...?lengths[rb], ...?lengths.remove(ra), d];
+  }
+  for (final (d, a, b) in pairs) {
+    if (degree[a] != 1 || degree[b] != 1 || root(a) != root(b)) continue;
+    final l = [...lengths[root(a)]!]..sort();
+    if (l.length < 3 || d > l[l.length ~/ 2] * 1.6) continue;
+    degree[a]++;
+    degree[b]++;
+    out.add((a, b));
+  }
+  return out;
+}
+
 /// Vsechno, co je v hledacku videt pres obraz.
 class CameraView {
   ui.Image? live;
   int liveTurn = 0; // telefon na sirku: snimek je spravne nahoru, do hledacku se otoci
   ui.Image? ghost;
   int ghostTurn = 0; // fotka na sirku se do hledacku na vysku otoci
+  Offset ghostShift = Offset.zero; // posun rukou, podil hledacku
+  double ghostScale = 1;
+  double ghostAngle = 0; // doladeni otoceni v radianech
   double ghostOpacity = 0.5;
   bool ghostDiff = false; // rozdil: presne sedici mista zcernaji
   int grid = 1;
   int gridTurn = 0;
   List<Offset> points = [];
   int selected = -1;
-  Offset? focus;
+  List<Dot> dots = [];
+  List<(int, int)> links = [];
+  int dotSel = -1;
+  Offset? focus; // kam se ostri
+  Offset? expo; // odkud se meri jas
+  bool afLock = false;
+  bool aeLock = false;
   List<int>? histogram;
   bool level = false;
   double? roll; // naklon telefonu ve stupnich
@@ -59,17 +131,10 @@ class CameraPainter extends CustomPainter {
     _ghost(c, s);
     _grid(c, s);
     if (v.level) _level(c, s);
+    _dots(c, s);
     _points(c, s);
     _loupe(c, s);
-    final f = v.focus;
-    if (f != null) {
-      c.drawRect(
-          Rect.fromCenter(center: Offset(f.dx * s.width, f.dy * s.height), width: 64, height: 64),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = accent);
-    }
+    _meter(c, s);
     final h = v.histogram;
     if (h != null && h.isNotEmpty) {
       const w = 84.0, hh = 40.0;
@@ -158,8 +223,9 @@ class CameraPainter extends CustomPainter {
     final g = v.ghost;
     if (g == null || v.ghostOpacity <= 0.01) return;
     c.save();
-    c.translate(s.width / 2, s.height / 2);
-    c.rotate(v.ghostTurn * pi / 2);
+    c.translate(s.width * (0.5 + v.ghostShift.dx), s.height * (0.5 + v.ghostShift.dy));
+    c.rotate(v.ghostTurn * pi / 2 + v.ghostAngle);
+    c.scale(v.ghostScale);
     final box = v.ghostTurn.isOdd ? Size(s.height, s.width) : s;
     final k = min(box.width / g.width, box.height / g.height);
     final p = Paint()
@@ -340,6 +406,63 @@ class CameraPainter extends CustomPainter {
         final o = map(cx + cos(a) * q, cy + sin(a) * q);
         k == 0 ? p.moveTo(o.dx, o.dy) : p.lineTo(o.dx, o.dy);
       }
+    }
+  }
+
+  void _dots(Canvas c, Size s) {
+    Offset at(int i) => Offset(v.dots[i].at.dx * s.width, v.dots[i].at.dy * s.height);
+    for (final (a, b) in v.links) {
+      if (a >= v.dots.length || b >= v.dots.length) continue;
+      c.drawLine(at(a), at(b), Paint()..strokeWidth = 3.4..strokeCap = StrokeCap.round..color = Colors.black38);
+      c.drawLine(at(a), at(b), Paint()..strokeWidth = 1.7..strokeCap = StrokeCap.round..color = kDotColors[v.dots[a].color]);
+    }
+    for (var i = 0; i < v.dots.length; i++) {
+      final r = i == v.dotSel ? 6.0 : 3.6;
+      c.drawCircle(at(i), r + 1.2, Paint()..color = i == v.dotSel ? Colors.white : Colors.black54);
+      c.drawCircle(at(i), r, Paint()..color = kDotColors[v.dots[i].color]);
+    }
+  }
+
+  void _pen(Canvas c, Path p, Color color, double width) {
+    c.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width + 1.8
+          ..color = Colors.black45);
+    c.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = color);
+  }
+
+  /// Ctverec = ostrost, slunicko = jas. Zamcene maji barvu aplikace.
+  void _meter(Canvas c, Size s) {
+    final f = v.focus, e = v.expo;
+    if (f != null) {
+      final o = Offset(f.dx * s.width, f.dy * s.height);
+      const r = 33.0, k = 11.0;
+      final p = Path();
+      for (final (x, y) in const [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]) {
+        p
+          ..moveTo(o.dx + x * r, o.dy + y * (r - k))
+          ..lineTo(o.dx + x * r, o.dy + y * r)
+          ..lineTo(o.dx + x * (r - k), o.dy + y * r);
+      }
+      _pen(c, p, v.afLock ? accent : Colors.white, v.afLock ? 2.4 : 1.6);
+    }
+    if (e != null) {
+      final o = Offset(e.dx * s.width, e.dy * s.height);
+      final p = Path()..addOval(Rect.fromCircle(center: o, radius: 6.5));
+      for (var i = 0; i < 8; i++) {
+        final a = i * pi / 4;
+        p
+          ..moveTo(o.dx + cos(a) * 10, o.dy + sin(a) * 10)
+          ..lineTo(o.dx + cos(a) * 14.5, o.dy + sin(a) * 14.5);
+      }
+      _pen(c, p, v.aeLock ? accent : Colors.white, v.aeLock ? 2.4 : 1.6);
     }
   }
 

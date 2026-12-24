@@ -202,12 +202,8 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
                 }
                 result.success(null);
                 break;
-            case "focus":
-                if (camera != null) camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(point(num(call, "x", 0.5), num(call, "y", 0.5))).build());
-                result.success(null);
-                break;
-            case "lock":
-                lock(Boolean.TRUE.equals(call.argument("on")));
+            case "meter":
+                meter(call);
                 result.success(null);
                 break;
             case "close":
@@ -225,26 +221,50 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
                 .createPoint((float) x, (float) y);
     }
 
+    private int meterRun;
+
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    private void lock(boolean on) {
+    private void hold(boolean ae, boolean wb) {
         if (camera == null) return;
+        Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(new CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, ae)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, wb)
+                .build());
+    }
+
+    /** Ostreni a mereni jasu, kazde ve svem bode a se svym zamkem. */
+    private void meter(MethodCall call) {
+        if (camera == null) return;
+        final boolean afLock = Boolean.TRUE.equals(call.argument("afLock")), aeLock = Boolean.TRUE.equals(call.argument("aeLock"));
+        final boolean wbLock = Boolean.TRUE.equals(call.argument("wbLock"));
+        final boolean remeter = Boolean.TRUE.equals(call.argument("remeter")), refocus = Boolean.TRUE.equals(call.argument("refocus"));
+        final boolean af = call.argument("fx") != null, ae = call.argument("ex") != null;
+        final int my = ++meterRun;
         try {
-            Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(new CaptureRequestOptions.Builder()
-                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, on)
-                    .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, on)
-                    .build());
-            if (on) {
-                // zaostri na stred a uz ostrost nemeni
-                camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(point(0.5, 0.5), FocusMeteringAction.FLAG_AF).disableAutoCancel().build());
-            } else {
+            hold(aeLock && !remeter, wbLock);
+            if (!af && !ae && !afLock) {
                 camera.getCameraControl().cancelFocusAndMetering();
+            } else if (refocus || remeter || (afLock && !af)) {
+                // CameraX zna jen spolecne nastaveni obou bodu, ostrost se proto pri zmene jasu overi znovu na svem miste
+                double fx = num(call, "fx", 0.5), fy = num(call, "fy", 0.5), ex = num(call, "ex", 0.5), ey = num(call, "ey", 0.5);
+                FocusMeteringAction.Builder b = new FocusMeteringAction.Builder(point(fx, fy), FocusMeteringAction.FLAG_AF)
+                        .addPoint(point(ex, ey), FocusMeteringAction.FLAG_AE | FocusMeteringAction.FLAG_AWB);
+                if (afLock || aeLock || fx != ex || fy != ey) b.disableAutoCancel();
+                camera.getCameraControl().startFocusAndMetering(b.build());
+            }
+            if (aeLock && remeter) {
+                // nejdriv zmerit novy bod, az potom jas zamknout
+                main.postDelayed(() -> {
+                    if (my == meterRun) hold(true, wbLock);
+                }, 900);
             }
         } catch (RuntimeException e) {
-            android.util.Log.w("MLAB", "zamek: " + e);
+            android.util.Log.w("MLAB", "ostreni: " + e);
         }
     }
 
     private void stop() {
+        meterRun++;
         if (tilt != null) tilt.disable();
         tilt = null;
         if (owner != null) owner.reg.setCurrentState(Lifecycle.State.DESTROYED);

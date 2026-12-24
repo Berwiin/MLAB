@@ -65,10 +65,29 @@ class LiveCamera {
   static Future<void> zoom(double z) => _call<void>('zoom', {'z': z});
   static Future<void> ev(double v) => _call<void>('ev', {'v': v});
 
-  /// Zaostri a zmeri svetlo v bode obrazu (0..1).
-  static Future<void> focus(double x, double y) => _call<void>('focus', {'x': x, 'y': y});
+  /// Kam se ostri ([fx], [fy]) a odkud se meri jas ([ex], [ey]), body obrazu 0..1, null = automaticky.
+  /// [refocus] zaostri znovu, [remeter] zmeri znovu jas. Zamcene hodnoty uz fotak sam nemeni.
+  static Future<void> meter(
+          {double? fx,
+          double? fy,
+          double? ex,
+          double? ey,
+          bool refocus = true,
+          bool remeter = true,
+          bool afLock = false,
+          bool aeLock = false,
+          bool wbLock = false}) =>
+      _call<void>('meter', {
+        'fx': fx,
+        'fy': fy,
+        'ex': ex,
+        'ey': ey,
+        'refocus': refocus,
+        'remeter': remeter,
+        'afLock': afLock,
+        'aeLock': aeLock,
+        'wbLock': wbLock,
+      });
 
-  /// Zamkne ostrost, expozici i barvy, aby na sebe fotky pro hyperlapse navazovaly.
-  static Future<void> lock(bool on) => _call<void>('lock', {'on': on});
   static Future<void> close() => _call<void>('close');
 }

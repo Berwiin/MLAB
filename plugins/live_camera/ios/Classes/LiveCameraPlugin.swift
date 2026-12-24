@@ -74,30 +74,9 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
         }
         done(nil)
       }
-    case "focus":
+    case "meter":
       queue.async {
-        let x = CGFloat(a["x"] as? Double ?? 0.5), y = CGFloat(a["y"] as? Double ?? 0.5)
-        // obraz je na vysku, snimac lezi na sirku
-        let p = self.front ? CGPoint(x: y, y: x) : CGPoint(x: y, y: 1 - x)
-        self.configure { d in
-          if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = p }
-          if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
-          if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = p }
-          if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
-        }
-        done(nil)
-      }
-    case "lock":
-      queue.async {
-        let on = a["on"] as? Bool ?? false
-        self.configure { d in
-          let f: AVCaptureDevice.FocusMode = on ? .locked : .continuousAutoFocus
-          let e: AVCaptureDevice.ExposureMode = on ? .locked : .continuousAutoExposure
-          let w: AVCaptureDevice.WhiteBalanceMode = on ? .locked : .continuousAutoWhiteBalance
-          if d.isFocusModeSupported(f) { d.focusMode = f }
-          if d.isExposureModeSupported(e) { d.exposureMode = e }
-          if d.isWhiteBalanceModeSupported(w) { d.whiteBalanceMode = w }
-        }
+        self.meter(a)
         done(nil)
       }
     case "close":
@@ -137,7 +116,48 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
     d.unlockForConfiguration()
   }
 
+  private var meterRun = 0
+
+  /// Ostreni a mereni jasu, kazde ve svem bode a se svym zamkem.
+  private func meter(_ a: [String: Any]) {
+    func flag(_ k: String) -> Bool { a[k] as? Bool ?? false }
+    func point(_ kx: String, _ ky: String) -> CGPoint {
+      let x = CGFloat(a[kx] as? Double ?? 0.5), y = CGFloat(a[ky] as? Double ?? 0.5)
+      // obraz je na vysku, snimac lezi na sirku
+      return front ? CGPoint(x: y, y: x) : CGPoint(x: y, y: 1 - x)
+    }
+    let afLock = flag("afLock"), aeLock = flag("aeLock"), wbLock = flag("wbLock")
+    meterRun += 1
+    let my = meterRun
+    configure { d in
+      if flag("refocus") || !afLock {
+        if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = point("fx", "fy") }
+        // jednorazove zaostreni po dokonceni zustane zamcene
+        let m: AVCaptureDevice.FocusMode = afLock && a["fx"] is Double ? .autoFocus : (afLock ? .locked : .continuousAutoFocus)
+        if d.isFocusModeSupported(m) { d.focusMode = m }
+      } else if d.focusMode == .continuousAutoFocus && d.isFocusModeSupported(.locked) {
+        d.focusMode = .locked
+      }
+      if flag("remeter") || !aeLock {
+        if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = point("ex", "ey") }
+        if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+      } else if d.isExposureModeSupported(.locked) {
+        d.exposureMode = .locked
+      }
+      let w: AVCaptureDevice.WhiteBalanceMode = wbLock ? .locked : .continuousAutoWhiteBalance
+      if d.isWhiteBalanceModeSupported(w) { d.whiteBalanceMode = w }
+    }
+    if aeLock && flag("remeter") {
+      // nejdriv zmerit novy bod, az potom jas zamknout
+      queue.asyncAfter(deadline: .now() + 0.8) {
+        guard my == self.meterRun else { return }
+        self.configure { d in if d.isExposureModeSupported(.locked) { d.exposureMode = .locked } }
+      }
+    }
+  }
+
   private func stop() {
+    meterRun += 1
     session?.stopRunning()
     session = nil
     device = nil

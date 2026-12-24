@@ -56,6 +56,7 @@ img.Image house(int w, int h, [double shift = 0]) {
 void main() {
   late Directory tmp;
   final calls = <String>[];
+  final meters = <Map>[];
   var turn = 0;
   Uint8List? scene; // zivy obraz pro ukazky do README, 600 x 800
 
@@ -83,6 +84,7 @@ void main() {
     deskOverride = false;
     turn = 0;
     calls.clear();
+    meters.clear();
     tmp = Directory.systemTemp.createTempSync('mlab');
     PathProviderPlatform.instance = _Paths(tmp.path);
     await EditorModel.dataDir();
@@ -97,6 +99,7 @@ void main() {
     final msg = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     msg.setMockMethodCallHandler(const MethodChannel('cz.m.live_camera'), (c) async {
       calls.add(c.method);
+      if (c.method == 'meter') meters.add(c.arguments as Map);
       switch (c.method) {
         case 'open':
           return {'minZoom': 0.5, 'maxZoom': 15.0, 'flash': true, 'minEv': -3.0, 'maxEv': 3.0, 'hasFront': true};
@@ -175,6 +178,13 @@ void main() {
           }
           if (i == 3) {
             c.edit(() => c.setup.points = [const Offset(0.2, 0.3), const Offset(0.97, 0.5)]);
+            await run(t, 50);
+            if (en) left.addAll(czechTexts(t));
+            c.edit(() => c.setup.dotMode = true);
+            await run(t, 50);
+            if (en) left.addAll(czechTexts(t));
+            c.edit(() => c.setup.dotLink = true);
+            c.lockFocusAt(const Offset(0.4, 0.4));
             await run(t, 50);
           }
           expect(t.takeException(), isNull, reason: 'panel $i');
@@ -286,6 +296,127 @@ void main() {
     expect(again.setup.grid, 5);
     expect(again.setup.points.length, 2);
     expect(again.view.ghost, isNotNull);
+    await close(t);
+  });
+
+  test('kulicky se spoji do obrysu', () {
+    List<Dot> at(List<(double, double)> l, [int c = 0]) => [for (final (x, y) in l) Dot(Offset(x, y), c)];
+    Set<String> links(List<Dot> d, double r) => {for (final (a, b) in linkDots(d, r)) '${min(a, b)}-${max(a, b)}'};
+    // pyramida, naklepana napreskacku: dole zustane otevrena
+    final pyramid = at([(0.2, 0.8), (0.5, 0.35), (0.3, 0.65), (0.4, 0.5), (0.8, 0.8), (0.6, 0.5), (0.7, 0.65)]);
+    expect(links(pyramid, 0.3), {'0-2', '2-3', '1-3', '1-5', '5-6', '4-6'});
+    // ani velky dosah spodek nespoji, je mnohem dal nez ostatni
+    expect(links(pyramid, 0.9), {'0-2', '2-3', '1-3', '1-5', '5-6', '4-6'});
+    // kulicka daleko zustane sama
+    expect(links(at([(0.1, 0.1), (0.2, 0.1), (0.9, 0.9)]), 0.25), {'0-1'});
+    // ctverec se uzavre
+    expect(linkDots(at([(0.2, 0.2), (0.4, 0.2), (0.4, 0.35), (0.2, 0.35)]), 0.3).length, 4);
+    // jine barvy se nespojuji a nikdo nema vic nez dva sousedy
+    expect(linkDots([...at([(0.1, 0.1)]), ...at([(0.12, 0.1)], 1)], 0.5), isEmpty);
+    final r = Random(3);
+    final many = [for (var i = 0; i < 200; i++) Dot(Offset(r.nextDouble(), r.nextDouble()), i % 2)];
+    final n = List<int>.filled(200, 0);
+    for (final (a, b) in linkDots(many, 0.4)) {
+      n[a]++;
+      n[b]++;
+      expect(many[a].color, many[b].color);
+    }
+    expect(n.reduce(max), 2);
+  });
+
+  testWidgets('zamek ostrosti, posun prekryvu a kulicky', (t) async {
+    final c = await open(t, const Size(430, 932));
+    final box = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CameraPainter).first);
+    Offset at(double x, double y) => box.topLeft + Offset(box.width * x, box.height * y);
+
+    // podrzeni zamkne ostrost, dalsi klepnuti uz meni jen jas
+    await t.longPressAt(at(0.5, 0.4));
+    await run(t, 100);
+    expect(c.afLock, isTrue);
+    expect(meters.last['afLock'], isTrue);
+    expect(meters.last['fx'], closeTo(0.5, 0.01));
+    await t.tapAt(at(0.25, 0.7));
+    await run(t, 400);
+    expect(c.view.focus!.dx, closeTo(0.5, 0.01));
+    expect(c.view.expo!.dx, closeTo(0.25, 0.01));
+    expect(meters.last['refocus'], isFalse);
+    expect(meters.last['ex'], closeTo(0.25, 0.01));
+    // slunicko jde pretahnout
+    await t.dragFrom(at(0.25, 0.7), const Offset(80, -60));
+    await run(t, 100);
+    expect(c.view.expo!.dx, greaterThan(0.35));
+    expect(c.view.focus!.dx, closeTo(0.5, 0.01));
+    expect(meters.last['refocus'], isFalse);
+    await run(t, 300);
+    await shot(t, 'fotak_9_zamek');
+    await t.tap(find.text('JAS'));
+    await run(t, 100);
+    expect(c.aeLock, isTrue);
+    await t.tap(find.text('AUTO').first);
+    await run(t, 100);
+    expect(c.afLock || c.aeLock, isFalse);
+    expect(c.view.focus, isNull);
+
+    // prekryv: prst posouva, dva prsty zvetsuji a otaceji
+    await t.runAsync(() => c.setGhost(Uint8List.fromList(img.encodeJpg(house(600, 800)))));
+    c.edit(() => c.panel = 2);
+    await run(t, 200);
+    await t.dragFrom(at(0.5, 0.5), const Offset(60, 40));
+    await run(t, 100);
+    expect(c.setup.ghostShift.dx, greaterThan(0.08));
+    expect(c.setup.ghostShift.dy, greaterThan(0.03));
+    final a = await t.startGesture(at(0.35, 0.5), pointer: 7);
+    final b = await t.startGesture(at(0.65, 0.5), pointer: 8);
+    for (var i = 0; i < 8; i++) {
+      await a.moveBy(const Offset(-5, -6));
+      await b.moveBy(const Offset(5, 6));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await a.up();
+    await b.up();
+    await run(t, 100);
+    expect(c.setup.ghostScale, greaterThan(1.2));
+    expect(c.setup.ghostAngle, greaterThan(0.1));
+    expect(c.zoom, 1);
+    await shot(t, 'fotak_10_posun');
+    c.resetGhost();
+    expect(c.ghostMoved, isFalse);
+
+    // kulicky: klepani, spojeni, tah, zpet
+    await t.runAsync(c.clearGhost);
+    c.edit(() {
+      c.panel = 3;
+      c.setup
+        ..grid = 0
+        ..dotMode = true
+        ..dotLink = true
+        ..dotColor = 0;
+    });
+    await run(t, 100);
+    for (final (x, y) in [(0.21, 0.58), (0.29, 0.51), (0.37, 0.44), (0.45, 0.39), (0.53, 0.36), (0.61, 0.41), (0.69, 0.47), (0.77, 0.53), (0.84, 0.58)]) {
+      await t.tapAt(at(x, y));
+      await run(t, 350);
+    }
+    expect(c.setup.dots.length, 9);
+    expect(c.view.links.length, 8);
+    await t.tap(find.byKey(const ValueKey('dot_1')));
+    await run(t, 100);
+    c.edit(() => c.setup.dotReach = 0.15);
+    final g = await t.startGesture(at(0.27, 0.9));
+    for (var i = 0; i < 26; i++) {
+      await g.moveBy(Offset(9, i < 13 ? -3 : 3));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await shot(t, 'fotak_11_tah');
+    await g.up();
+    await run(t, 100);
+    final all = c.setup.dots.length;
+    expect(all, greaterThan(14));
+    expect(c.setup.dots.last.color, 1);
+    await shot(t, 'fotak_12_kulicky');
+    c.undoDots();
+    expect(c.setup.dots.length, 9);
+    expect(t.takeException(), isNull);
     await close(t);
   });
 
