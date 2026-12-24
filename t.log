@@ -1,0 +1,161 @@
+00:00 +0: loading /home/runner/work/MLAB/MLAB/test/engine_test.dart
+00:00 +0: /home/runner/work/MLAB/MLAB/test/engine_test.dart: kazdy algoritmus vraci jen barvy palety
+00:00 +1: /home/runner/work/MLAB/MLAB/test/engine_test.dart: vahy difuznich jader sedi s delitelem
+00:00 +2: /home/runner/work/MLAB/MLAB/test/engine_test.dart: rastry drzi ton sede
+00:00 +3: /home/runner/work/MLAB/MLAB/test/engine_test.dart: CMYK halftone pouziva nejvys 16 kombinaci inkoustu
+00:00 +4: /home/runner/work/MLAB/MLAB/test/engine_test.dart: rotace a preklopeni
+00:00 +5: /home/runner/work/MLAB/MLAB/test/engine_test.dart: pomer stran a vyrez
+00:00 +6: /home/runner/work/MLAB/MLAB/test/engine_test.dart: parametry projdou JSONem beze ztraty
+00:00 +7: /home/runner/work/MLAB/MLAB/test/engine_test.dart: hex paleta ze schranky
+00:00 +8: /home/runner/work/MLAB/MLAB/test/engine_test.dart: SVG obsahuje cesty a rozmery
+00:00 +9: /home/runner/work/MLAB/MLAB/test/engine_test.dart: cela pipeline vcetne efektu probehne
+00:00 +10: /home/runner/work/MLAB/MLAB/test/engine_test.dart: maska: JSON, malovani a vyber barvy
+00:00 +11: /home/runner/work/MLAB/MLAB/test/engine_test.dart: obracena maska ditheru necha puvodni fotku
+00:00 +12: /home/runner/work/MLAB/MLAB/test/engine_test.dart: efekt s maskou zmeni jen vybranou oblast
+00:00 +13: /home/runner/work/MLAB/MLAB/test/engine_test.dart: blue noise maska je rovnomerna
+00:00 +14: /home/runner/work/MLAB/MLAB/test/engine_test.dart: linearni svetlo vraci jen barvy palety
+00:00 +15: /home/runner/work/MLAB/MLAB/test/engine_test.dart: vypnute barvy se nepouziji
+00:00 +16: /home/runner/work/MLAB/MLAB/test/engine_test.dart: modulator a zamek projdou JSONem
+00:00 +17: /home/runner/work/MLAB/MLAB/test/engine_test.dart: vrstvy: ikona a vyrizly objekt prekryvaji pozadi
+00:00 +18: /home/runner/work/MLAB/MLAB/test/engine_test.dart: vrstva projde JSONem
+00:00 +19: /home/runner/work/MLAB/MLAB/test/engine_test.dart: vsechny nalepky jdou dekodovat
+00:00 +20: /home/runner/work/MLAB/MLAB/test/engine_test.dart: filmove nastroje: bez ditheru, vsechny vzhledy a filmove efekty probehnou
+00:01 +21: /home/runner/work/MLAB/MLAB/test/engine_test.dart: stojici efekt vypada v kazdem snimku stejne
+00:01 +22: /home/runner/work/MLAB/MLAB/test/engine_test.dart: krivky, urovne a HSL ve vychozim stavu nic nemeni
+00:01 +23: /home/runner/work/MLAB/MLAB/test/engine_test.dart: narovnani zachova rozmery a hotove upravy jdou postavit
+00:01 +24: /home/runner/work/MLAB/MLAB/test/engine_test.dart: datum ve vsech formatech
+00:01 +25: /home/runner/work/MLAB/MLAB/test/engine_test.dart: viditelnost efektu a novy parametr projdou JSONem
+00:01 +26: /home/runner/work/MLAB/MLAB/test/engine_test.dart: strih videa: rozdeleni, duplikace, smazani, orez, rychlost
+00:01 +27: /home/runner/work/MLAB/MLAB/test/engine_test.dart: otoceni efektu: 90 stupnu je presne, nezmenene pixely zustanou, vsechny smery probehnou
+00:04 +28: /home/runner/work/MLAB/MLAB/test/desk_test.dart: (setUpAll)
+00:04 +28: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac domu: nejmensi
+00:05 +29: /home/runner/work/MLAB/MLAB/test/camera_test.dart: (setUpAll)
+00:05 +29: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac DITHR: nejmensi
+00:08 +30: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak iPhone SE cesky
+00:08 +31: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac DITHR video: nejmensi
+00:10 +32: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak iPhone SE anglicky
+00:11 +33: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac GRAIN: nejmensi
+00:12 +34: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak iPhone Pro Max cesky
+00:13 +35: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac GRAIN video: nejmensi
+00:14 +36: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak iPhone Pro Max anglicky
+00:15 +37: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak iPhone Pro Max anglicky
+00:15 +38: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac INFRA video: nejmensi
+00:16 +39: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak maly Android cesky
+00:17 +40: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak maly Android cesky
+00:17 +41: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac FILM video: nejmensi
+00:18 +42: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak maly Android anglicky
+00:18 +43: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak maly Android anglicky
+00:19 +44: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac DITHR: bezne
+00:19 +45: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak na sirku cesky
+00:21 +46: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak na sirku cesky
+00:21 +47: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac GRAIN: bezne
+00:23 +48: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak na sirku anglicky
+00:24 +49: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac GRAIN video: bezne
+00:24 +50: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak tablet cesky
+00:25 +51: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak tablet cesky
+00:26 +52: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac INFRA video: bezne
+00:26 +53: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak tablet anglicky
+00:27 +54: /home/runner/work/MLAB/MLAB/test/camera_test.dart: fotak tablet anglicky
+00:27 +55: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac FILM video: bezne
+00:28 +56: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:28 +57: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:29 +58: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:30 +59: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:32 +60: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:33 +61: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:34 +62: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:35 +63: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:35 +64: /home/runner/work/MLAB/MLAB/test/camera_test.dart: foceni s efekty, prekryvem, body a mrizkou
+00:36 +65: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac FILM video: cela obrazovka
+00:36 +66: /home/runner/work/MLAB/MLAB/test/desk_test.dart: pocitac FILM video: cela obrazovka
+00:36 +67: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:37 +68: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:38 +69: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:38 +70: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:38 +71: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:39 +72: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:39 +73: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:39 +74: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:39 +75: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:39 +76: /home/runner/work/MLAB/MLAB/test/camera_test.dart: zamek ostrosti, posun prekryvu a kulicky
+00:42 +77: /home/runner/work/MLAB/MLAB/test/ui_test.dart: anglictina DITHR
+00:43 +78: /home/runner/work/MLAB/MLAB/test/camera_test.dart: ukazky fotaku do README
+00:45 +79: /home/runner/work/MLAB/MLAB/test/camera_test.dart: ukazky fotaku do README
+00:46 +80: /home/runner/work/MLAB/MLAB/test/camera_test.dart: ukazky fotaku do README
+00:46 +81: /home/runner/work/MLAB/MLAB/test/camera_test.dart: ukazky fotaku do README
+00:48 +82: /home/runner/work/MLAB/MLAB/test/ui_test.dart: nastaveni vsech efektu: volby ano/ne jsou prepinace
+00:49 +83: /home/runner/work/MLAB/MLAB/test/ui_test.dart: nastaveni vsech efektu: volby ano/ne jsou prepinace
+00:51 +84: /home/runner/work/MLAB/MLAB/test/ui_test.dart: nastaveni vsech efektu na pocitaci: volby ano/ne jsou prepinace
+00:55 +85: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: iPhone SE
+00:55 +86: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: iPhone SE
+00:56 +87: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: iPhone SE
+00:56 +88: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: iPhone SE
+00:56 +89: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: iPhone SE
+00:57 +90: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: iPhone SE
+00:57 +91: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: iPhone SE
+00:58 +92: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: iPhone SE
+00:58 +93: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: iPhone SE
+00:58 +94: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: iPhone Pro Max
+00:58 +95: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: iPhone Pro Max
+00:59 +96: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: iPhone Pro Max
+00:59 +97: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: iPhone Pro Max
+01:00 +98: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: iPhone Pro Max
+01:00 +99: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: iPhone Pro Max
+01:00 +100: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: iPhone Pro Max
+01:01 +101: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: iPhone Pro Max
+01:01 +102: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: iPhone Pro Max
+01:01 +103: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: maly Android
+01:01 +104: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: maly Android
+01:02 +105: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: maly Android
+01:02 +106: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: maly Android
+01:03 +107: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: maly Android
+01:03 +108: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: maly Android
+01:03 +109: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: maly Android
+01:04 +110: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: maly Android
+01:04 +111: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: maly Android
+01:04 +112: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: telefon na sirku
+01:04 +113: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: telefon na sirku
+01:05 +114: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: telefon na sirku
+01:05 +115: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: telefon na sirku
+01:05 +116: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: telefon na sirku
+01:06 +117: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: telefon na sirku
+01:06 +118: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: telefon na sirku
+01:06 +119: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: telefon na sirku
+01:07 +120: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: telefon na sirku
+01:07 +121: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: tablet
+01:07 +122: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: tablet
+01:07 +123: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: tablet
+01:08 +124: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: tablet
+01:08 +125: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: tablet
+01:09 +126: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: tablet
+01:09 +127: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: tablet
+01:09 +128: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: tablet
+01:10 +129: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: tablet
+01:10 +130: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: okno Mac
+01:10 +131: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: okno Mac
+01:10 +132: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: okno Mac
+01:11 +133: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: okno Mac
+01:11 +134: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: okno Mac
+01:12 +135: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: okno Mac
+01:12 +136: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: okno Mac
+01:12 +137: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: okno Mac
+01:12 +138: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: okno Mac
+01:13 +139: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: okno Windows
+01:13 +140: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: okno Windows
+01:13 +141: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: okno Windows
+01:14 +142: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: okno Windows
+01:14 +143: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: okno Windows
+01:14 +144: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: okno Windows
+01:15 +145: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: okno Windows
+01:15 +146: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: okno Windows
+01:15 +147: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: okno Windows
+01:15 +148: /home/runner/work/MLAB/MLAB/test/ui_test.dart: domu: cela obrazovka
+01:15 +149: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR: cela obrazovka
+01:16 +150: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor DITHR video: cela obrazovka
+01:16 +151: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN: cela obrazovka
+01:17 +152: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor GRAIN video: cela obrazovka
+01:17 +153: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA: cela obrazovka
+01:18 +154: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor INFRA video: cela obrazovka
+01:18 +155: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM: cela obrazovka
+01:18 +156: /home/runner/work/MLAB/MLAB/test/ui_test.dart: editor FILM video: cela obrazovka
+01:19 +157: All tests passed!
