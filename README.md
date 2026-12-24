@@ -49,7 +49,7 @@ Pick a palette, add a glitch, turn it to any direction, compare with the origina
 
 On iPhone and Android the labs run right in the viewfinder: any look plus up to three effects at once, including the lens, kaleidoscope, mosaic, neon, sketch, thermal and weak signal effects from [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Swipe to change them, the photo is saved in full resolution.
 
-**Made for hyperlapses.** Keep any photo as a see-through overlay and line up the next shot exactly. Your own points with a magnifier, 13 grids, a level, a difference mode and a lock for focus, exposure and colours help you hit the same spot every time.
+**Made for hyperlapses.** Keep any photo as a see-through overlay, move, scale and turn it with your fingers and line up the next shot exactly. Trace a shape with small coloured dots that connect into an outline by themselves. Hold to lock focus and drag the sun to measure brightness somewhere else. Your own points with a magnifier, 13 grids, a level, a difference mode and a lock for focus, exposure and colours help you hit the same spot every time.
 
 ## Effects in every direction
 

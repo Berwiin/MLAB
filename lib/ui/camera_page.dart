@@ -596,7 +596,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   /// Zpatky na plnou automatiku.
   void unlock() {
-    setState(() => afLock = aeLock = wbLock = false);
+    setState(() {
+      afLock = aeLock = wbLock = false;
+      note = '';
+    });
     view.focus = view.expo = null;
     _meter(refocus: true, remeter: true);
   }

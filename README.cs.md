@@ -49,7 +49,7 @@ Vyber paletu, přidej glitch, otoč ho libovolným směrem, porovnej s originál
 
 Na iPhonu a Androidu běží všechny nástroje rovnou v hledáčku: libovolný vzhled a k tomu až tři efekty najednou, včetně čočky, kaleidoskopu, mozaiky, neonu, kresby, termokamery a slabého signálu z [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Tahem do strany je měníš, fotka se uloží v plném rozlišení.
 
-**Připravený na hyperlapsy.** Libovolná fotka zůstane průhledně v obraze a další snímek podle ní přesně srovnáš. Pomůžou vlastní body s lupou, 13 mřížek, vodováha, režim rozdílu a zámek ostrosti, expozice a barev.
+**Připravený na hyperlapsy.** Libovolná fotka zůstane průhledně v obraze, prsty ji posuneš, zvětšíš i otočíš a další snímek podle ní přesně srovnáš. Tvar si obtáhneš malými barevnými kuličkami, které se samy spojí do obrysu. Podržením zamkneš ostrost a sluníčkem vybereš, odkud se měří jas. Pomůžou vlastní body s lupou, 13 mřížek, vodováha, režim rozdílu a zámek ostrosti, expozice a barev.
 
 ## Efekty do všech směrů
 
