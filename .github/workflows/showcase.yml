@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'engine nebo app, prazdne = oboje'
+        description: 'engine, app nebo assets, prazdne = prvni dve'
         default: ''
 
 permissions:
@@ -26,6 +26,19 @@ jobs:
           mkdir -p drift && ffmpeg -loglevel error -i showcase/drift.mp4 drift/%04d.png; ls drift | wc -l
       - run: flutter test showcase/render_test.dart
       - run: bash selftest/publish.sh showcase "${{ github.token }}"
+
+  # vzhledy jako LUT, ramecky a textury pro RESOURCES-BY-BERWIN
+  assets:
+    if: inputs.only == 'assets'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter test showcase/export_assets.dart
+      - if: always()
+        run: bash selftest/publish.sh assets "${{ github.token }}"
 
   app:
     if: inputs.only == '' || inputs.only == 'app'
