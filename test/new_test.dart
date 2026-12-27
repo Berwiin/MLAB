@@ -104,6 +104,17 @@ void main() {
     }
   }
 
+  /// Nacitani historie je hodne malych kroku na disku.
+  Future<void> until(WidgetTester t, bool Function() ok) async {
+    for (var i = 0; i < 1500 && !ok(); i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+      await t.pump(const Duration(milliseconds: 1));
+    }
+    await run(t, 400);
+  }
+
+  bool ready() => find.byKey(const ValueKey('photos')).evaluate().isNotEmpty;
+
   Widget app(Widget home) => RepaintBoundary(
       key: _shot, child: LangScope(child: MaterialApp(debugShowCheckedModeBanner: false, theme: St.theme(), home: home)));
 
@@ -118,7 +129,7 @@ void main() {
     size(t, const Size(430, 932));
     history(5);
     await t.pumpWidget(app(const HomePage()));
-    await run(t, 600);
+    await until(t, ready);
     Offset top(String s) => t.getTopLeft(find.text(s).first);
     double offset() => t.state<ScrollableState>(
         find.descendant(of: find.byKey(const ValueKey('photos')), matching: find.byType(Scrollable)).first).position.pixels;
@@ -130,7 +141,7 @@ void main() {
 
     history(40);
     await t.pumpWidget(app(const HomePage()));
-    await run(t, 900);
+    await until(t, ready);
     await shot(t, 'domu_1');
     await t.drag(find.byKey(const ValueKey('photos')), const Offset(0, -300));
     await run(t, 200);
@@ -145,7 +156,7 @@ void main() {
     size(t, const Size(430, 932));
     history(12);
     await t.pumpWidget(app(const HomePage()));
-    await run(t, 900);
+    await until(t, ready);
     final tiles = find.descendant(of: find.byKey(const ValueKey('photos')), matching: find.byType(Image));
     final n = tiles.evaluate().length;
     await t.longPress(tiles.at(4));
@@ -262,6 +273,11 @@ void main() {
     expect(t.getTopLeft(bar).dx, lessThan(from.dx - 300));
     expect(t.takeException(), isNull);
 
+    await shot(t, 'pc_0_okno');
+    await t.tap(find.descendant(of: bar, matching: find.byIcon(Icons.close)));
+    await run(t, 200);
+    expect(bar, findsNothing);
+
     // vic stejnych efektu je slozka, masky maji bezici carky
     Uint8List blob(double x, double y, double r) {
       final p = Uint8List(kMaskRes * kMaskRes);
@@ -292,10 +308,6 @@ void main() {
     expect(m.fxIcons, isTrue);
     expect(m.maskHints.value, isEmpty);
     await shot(t, 'pc_3_ikony');
-    // zavrit okno
-    await t.tap(find.descendant(of: bar, matching: find.byIcon(Icons.close)));
-    await run(t, 200);
-    expect(bar, findsNothing);
 
     // stojici efekt nema rychlost, hybajici ano
     m.change((x) => x.fx = [FxItem('wave')], instant: true);

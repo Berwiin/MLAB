@@ -190,6 +190,8 @@ class ThumbRow extends StatelessWidget {
               if (favorite != null)
                 IconButton(
                   visualDensity: VisualDensity.compact,
+                  padding: deskUi ? EdgeInsets.zero : const EdgeInsets.all(8),
+                  constraints: deskUi ? const BoxConstraints.tightFor(width: 34, height: 40) : null,
                   tooltip: tr(favorite! ? 'Odebrat z oblíbených' : 'Přidat do oblíbených'),
                   icon: Icon(favorite! ? Icons.star_rounded : Icons.star_outline_rounded,
                       color: favorite! ? const Color(0xFFFFD54F) : St.t38),
@@ -201,7 +203,7 @@ class ThumbRow extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name,
                       style: TextStyle(
-                          fontSize: 15,
+                          fontSize: deskUi ? 13.5 : 15,
                           fontFamily: St.font,
                           color: St.text,
                           fontWeight: selected
@@ -221,8 +223,8 @@ class ThumbRow extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(St.light ? 0 : 8),
                 child: SizedBox(
-                  width: deskUi ? 100 : 128,
-                  height: deskUi ? 66 : 84,
+                  width: deskUi ? 84 : 128,
+                  height: deskUi ? 60 : 84,
                   child: Stack(fit: StackFit.expand, children: [
                     preview ?? (t != null
                         ? Image.memory(t,

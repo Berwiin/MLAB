@@ -277,7 +277,7 @@ void main() {
         ..pointReach = 0.9
         ..points = [
           for (var i = 0; i < 6; i++)
-            Dot(Offset(0.15 + i * 0.14, 0.62 - (i < 3 ? i : 5 - i) * 0.12), i, shape: i, size: 0.8 + i * 0.25)
+            Dot(Offset(0.15 + i * 0.14, 0.62 - (i < 3 ? i : 5 - i) * 0.12), 5, shape: i, size: 0.8 + i * 0.25)
         ];
     });
     await run(t, 200);

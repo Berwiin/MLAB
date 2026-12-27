@@ -126,7 +126,7 @@ extension _Panels on CameraPageState {
 
   /// Vyber s nahledem: kazda dlazdice ukazuje, jak vzhled nebo efekt dopadne na stejnem aute.
   Widget _tiles(String key, int tool, List<(String, bool, VoidCallback)> items, Color accent) {
-    final h = _ph - 88;
+    final h = _ph - 91;
     final pic = h - 17;
     final w = pic * 1.25;
     final thumbs = _CameraThumbs.of(tool, () {
