@@ -1,5 +1,6 @@
 // Fotak MLAB s nahrazenym fotoaparatem: rozlozeni, anglictina, efekty, prekryv, body, mrizky a foceni.
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
