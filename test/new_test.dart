@@ -240,6 +240,7 @@ void main() {
         }
         await close(t);
         await t.runAsync(() async => m.dispose());
+        await t.pump(const Duration(seconds: 3));
       }
     });
   }
@@ -358,6 +359,7 @@ void main() {
     expect(t.takeException(), isNull);
     await close(t);
     await t.runAsync(() async => m.dispose());
+    await t.pump(const Duration(seconds: 3));
   });
 
   test('kazdy efekt ma vlastni ikonu', () {
