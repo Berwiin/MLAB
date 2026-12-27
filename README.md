@@ -117,7 +117,13 @@ All four labs also have layers (cut out subject, text, pictures, retro icons), m
 | [`MLAB-macOS-portable.zip`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-macOS-portable.zip) | macOS 13+ | Just the app without a disk image, runs from anywhere, even a USB stick. |
 | [`MLAB-macOS.dmg`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-macOS.dmg) | macOS 13+ | Open and drag MLAB to Applications. The app is not notarised: if macOS refuses it, go to System Settings, Privacy & Security and choose Open Anyway. |
 | [`MLAB.apk`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.apk) | Android 7+ | Open the file on your phone and allow installing from this source. |
-| [`MLAB.ipa`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.ipa) | iOS 15+ | Load it into SideStore or FlareStore. The IPA is unsigned, the installer signs it. |
+| [`MLAB.ipa`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.ipa) | iOS 15+ | Best through the source below, updates then show up by themselves. The IPA is unsigned, the installer signs it. |
+
+**iPhone with automatic updates:** add this source to FlareStore, SideStore, AltStore or Feather. All versions are in one place and a new one is offered as an update.
+
+```
+https://raw.githubusercontent.com/Berwiin/MLAB/main/apps.json
+```
 
 English, Czech, Slovak, German, Polish, Spanish, French and Italian. The language follows your system and can be switched on the home screen.
 
