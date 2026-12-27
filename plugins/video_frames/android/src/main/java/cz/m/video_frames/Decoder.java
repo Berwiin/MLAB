@@ -56,6 +56,9 @@ class Decoder {
     private int samples;
     private int outputs;
     private boolean inputDone;
+    private ByteBuffer sample; // nacteny vzorek, ktery ceka na misto v dekoderu
+    private int sampleSize = NONE;
+    private static final int NONE = -2;
     private boolean outputDone;
     private boolean bt601;
     private boolean full;
@@ -186,7 +189,24 @@ class Decoder {
             fed = false;
         }
         cur = ahead = null;
+        sampleSize = NONE;
         inputDone = outputDone = false;
+    }
+
+    private int readSample() throws IOException {
+        long need = Math.max(get(format, MediaFormat.KEY_MAX_INPUT_SIZE, 0), 1 << 18);
+        if (Build.VERSION.SDK_INT >= 28) {
+            need = Math.max(need, extractor.getSampleSize());
+        } else {
+            need = Math.max(need, width * (long) height * 3 / 2);
+        }
+        if (need > (128 << 20)) throw new IOException("Snímek videa je příliš velký");
+        if (sample == null || sample.capacity() < need) sample = ByteBuffer.allocateDirect((int) need);
+        sample.clear();
+        int n = extractor.readSampleData(sample, 0);
+        sample.clear();
+        if (n > 0) sample.limit(n);
+        return n;
     }
 
     /** Dalsi dekodovany snimek do out a info, false na konci videa. */
@@ -195,11 +215,20 @@ class Decoder {
         while (!outputDone) {
             if (SystemClock.elapsedRealtime() > limit) throw new IOException("Dekodér neodpovídá");
             if (!inputDone) {
+                // Ze souboru se cte do vlastni pameti. Kdyz dekoder uprostred cteni skonci chybou, system mu bufer
+                // sebere a zapis primo do nej by shodil celou aplikaci.
+                if (sampleSize == NONE) sampleSize = readSample();
                 int in = codec.dequeueInputBuffer(0);
                 if (in >= 0) {
                     fed = true;
-                    ByteBuffer b = codec.getInputBuffer(in);
-                    int n = b == null ? -1 : extractor.readSampleData(b, 0);
+                    int n = sampleSize;
+                    sampleSize = NONE;
+                    if (n >= 0) {
+                        ByteBuffer b = codec.getInputBuffer(in);
+                        if (b == null || b.capacity() < n) throw new IOException("Dekodér nemá místo na snímek");
+                        b.clear();
+                        b.put(sample);
+                    }
                     if (n < 0) {
                         codec.queueInputBuffer(in, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inputDone = true;

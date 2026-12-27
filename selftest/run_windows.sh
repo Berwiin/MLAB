@@ -1,7 +1,8 @@
 #!/bin/bash
-mkdir -p out win
-powershell -NoProfile -Command "Expand-Archive -Path MLAB-Windows.zip -DestinationPath win -Force"
-ls win | head -40
+# zkousi se primo prenosny MLAB.exe, tak jak si ho lide stahnou
+mkdir -p out win; cp MLAB.exe win/; ls -la win
+# zbytky po zkusebnim spusteni pri sestaveni
+find "$APPDATA" "$LOCALAPPDATA" -type d -name selftest -prune -exec rm -rf {} + 2>/dev/null
 # pri padu ulozit vypis pameti
 mkdir -p dumps
 powershell -NoProfile -Command "\$k='HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps'; New-Item -Path \$k -Force | Out-Null; Set-ItemProperty \$k DumpFolder '$(cygpath -w "$PWD/dumps")'; Set-ItemProperty \$k DumpType 1 -Type DWord"

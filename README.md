@@ -49,13 +49,13 @@ Pick a palette, add a glitch, turn it to any direction, compare with the origina
 
 On iPhone and Android the labs run right in the viewfinder: any look plus up to three effects at once, including the lens, kaleidoscope, mosaic, neon, sketch, thermal and weak signal effects from [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Swipe to change them, the photo is saved in full resolution.
 
-**Made for hyperlapses.** Keep any photo as a see-through overlay, move, scale and turn it with your fingers and line up the next shot exactly. Trace a shape with small coloured dots that connect into an outline by themselves. Hold to lock focus and drag the sun to measure brightness somewhere else. Your own points with a magnifier, 13 grids, a level, a difference mode and a lock for focus, exposure and colours help you hit the same spot every time.
+**Made for hyperlapses.** Keep any photo as a see-through overlay, move, scale and turn it with your fingers and line up the next shot exactly. Two shutter buttons: one just takes the photo, the other also turns it into the next overlay. Trace a shape with small coloured dots that connect into an outline by themselves. Hold to lock focus and drag the sun to measure brightness somewhere else. Your own points with a magnifier, in six shapes and any size, joined with lines if you like, 13 grids, a level, a difference mode and a lock for focus, exposure and colours help you hit the same spot every time.
 
 ## Effects in every direction
 
 <p align="center"><img src="docs/img/rotate.webp" width="860" alt="Strip shift and pixel sort turning around the whole circle"></p>
 
-17 directional effects can be turned to any angle: down, up, sideways or diagonally. 61 effects in total, each with its own mask, strength and modulators that move it in time.
+17 directional effects can be turned to any angle: down, up, sideways or diagonally. 63 effects in total, from trace paper with bleeding ink to blob tracking, each with its own mask, strength and modulators that move it in time.
 
 ## Cut a video
 
@@ -119,7 +119,7 @@ All four labs also have layers (cut out subject, text, pictures, retro icons), m
 | [`MLAB.apk`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.apk) | Android 7+ | Open the file on your phone and allow installing from this source. |
 | [`MLAB.ipa`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.ipa) | iOS 15+ | Load it into SideStore or FlareStore. The IPA is unsigned, the installer signs it. |
 
-English and Czech. The language follows your system and can be switched on the home screen.
+English, Czech, Slovak, German, Polish, Spanish, French and Italian. The language follows your system and can be switched on the home screen.
 
 **Good to know**
 

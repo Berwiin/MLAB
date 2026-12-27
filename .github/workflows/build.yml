@@ -122,6 +122,14 @@ jobs:
           body: |
             MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. 8 jazyků / 8 languages.
 
+            **Nové ve verzi / New in ${{ steps.ver.outputs.tag }}**
+
+            * Efekty Pauzovací papír a Sledování / Trace paper and Tracking effects
+            * Foťák: dvě spouště (druhá dělá z fotky rovnou overlay), náhled overlay, kontrast a hrany, body ve tvarech se spojnicemi, náhledy efektů, intenzita / Camera: two shutters, overlay preview, contrast and edges, shaped and linked points, effect previews, intensity
+            * Úvod: pevná hlavička, připnutí až 6 fotek, hromadné mazání / Home: fixed header, up to 6 pinned photos, delete many at once
+            * Počítač: nastavení hned vpravo nebo v plovoucím okně, složky stejných efektů, obrysy masek, mřížky u ořezu / Desktop: settings open at once or float in a window, folders of equal effects, mask outlines, crop grids
+            * Kopírování všech úprav na další fotku / Copy all edits to another photo
+
             | Soubor / File | Systém / System |
             | --- | --- |
             | MLAB.ipa | iPhone, iPad, iOS 15+ (SideStore, FlareStore) |
@@ -130,8 +138,6 @@ jobs:
             | MLAB-macOS-portable.zip | macOS 13+, jen aplikace, spustíš ji odkudkoliv / just the app, runs from anywhere |
             | MLAB.exe | Windows 10, 11, jeden soubor bez instalace / one file, no installation |
 
-            Číslování začíná znovu od 1.0.0, předchozí verze byly 9.x. / Version numbers start again at 1.0.0, earlier builds were 9.x.
-
-            Na Androidu jde nainstalovat přes 9.2.0 a novější. Verzi 9.1.1 a starší nejdřív odinstaluj. / On Android it installs over 9.2.0 and newer. Uninstall 9.1.1 or older first.
+            Hlásí Android při instalaci konflikt se starou verzí 9.x? Nejdřív ji odinstaluj. / Android reports a conflict with an old 9.x build? Uninstall it first.
 
             [Podpoř projekt na Ko-fi / Support MLAB on Ko-fi](https://ko-fi.com/martinfilip)
