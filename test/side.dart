@@ -31,7 +31,7 @@ List<String> sideways(WidgetTester t) {
     final size = w.text.style?.fontSize;
     if (size == null || s.trim().length < 2 || w.text.style?.fontFamily == 'MaterialIcons') continue;
     final b = e.renderObject! as RenderBox;
-    final k = b.getTransformTo(null).getMaxScaleOnAxis();
+    final k = b.getTransformTo(null).storage[0].abs();
     if (size * k < best.$1) best = (size * k, s);
   }
   return best;

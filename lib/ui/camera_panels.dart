@@ -47,6 +47,44 @@ class _Box extends StatelessWidget {
   }
 }
 
+/// Jedno ze tri mist na efekt. Delsi nazev se rozdeli na dva radky misto zmenseni.
+class _Slot extends StatelessWidget {
+  final int no;
+  final String? name;
+  final bool on;
+  final VoidCallback onTap;
+  const _Slot(this.no, this.name, this.on, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = name == null ? '$no  +' : '$no  $name';
+    final word = t.split(' ').fold(0, (n, w) => max(n, w.length));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: on ? kAccent : const Color(0xFF161616),
+          border: Border.all(color: on ? kAccent : Colors.white24, width: 1.2),
+        ),
+        child: LayoutBuilder(
+          builder: (_, c) => Text(t,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: on ? Colors.black : Colors.white,
+                  fontSize: t.length * 7.2 <= c.maxWidth ? 12 : min(10.5, c.maxWidth / (word * 0.62)).clamp(7.0, 10.5).toDouble(),
+                  height: 1.08,
+                  fontWeight: FontWeight.w700)),
+        ),
+      ),
+    );
+  }
+}
+
 /// Tlacitko s ikonou nad kratkym popiskem, do rady se jich vejde sedm.
 class _Cell extends StatelessWidget {
   final IconData icon;
@@ -385,8 +423,7 @@ extension _Panels on CameraPageState {
     return Column(children: [
       _bar([
         for (var i = 0; i < 3; i++)
-          _Box(setup.fx[i] == null ? '${i + 1}  +' : '${i + 1}  ${tr(fxById(setup.fx[i]!.id).name)}', slot == i,
-              () => edit(() => slot = i), pad: 3),
+          _Slot(i + 1, setup.fx[i] == null ? null : tr(fxById(setup.fx[i]!.id).name), slot == i, () => edit(() => slot = i)),
         _Box('MIX', false, mix, icon: Icons.casino_outlined, pad: 3),
         _Box('AUTO', auto, () => setAuto(!auto), icon: Icons.autorenew_rounded, pad: 3),
         _Box('', false, setup.fx.every((e) => e == null)
@@ -395,7 +432,7 @@ extension _Panels on CameraPageState {
                   setAuto(false);
                   setup.fx = [null, null, null];
                 }), icon: Icons.power_settings_new_rounded, pad: 3, tip: 'VYPNOUT VŠE'),
-      ], flex: const [5, 5, 5, 5, 5, 3]),
+      ], flex: const [6, 6, 6, 5, 5, 3]),
       _tiles('fxlist', -1, [
         ('BEZ', it == null, () => setFx(slot, null)),
         for (final id in kCameraFx) (fxById(id).name, it?.id == id, () => setFx(slot, id)),

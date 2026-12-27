@@ -818,7 +818,7 @@ const Map<String, String> kSpanish = {
   "Třetiny": "Tercios",
   "Čtvrtiny": "Cuartos",
   "Jemná síť": "Malla fina",
-  "Zlatý řez": "Proporción áurea",
+  "Zlatý řez": "Prop. áurea",
   "Zlatá spirála": "Espiral áurea",
   "Diagonály": "Diagonales",
   "Střed": "Centrar",

@@ -1,6 +1,5 @@
 // Fotak MLAB s nahrazenym fotoaparatem: rozlozeni, anglictina, efekty, prekryv, body, mrizky a foceni.
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -218,7 +217,7 @@ void main() {
           expect(sideways(t), isEmpty, reason: '$s $what');
           final (px, text) = smallestText(t);
           if (px < 8) small.add('${px.toStringAsFixed(1)} $text');
-          expect(px, greaterThan(5.5), reason: '$s $what: $text');
+          expect(px, greaterThan(6), reason: '$s $what: $text');
           if (l.$1 == 'cs' && s.width != 375 || l.$1 == 'de' && s.width == 360) await shot(t, 'cam_${l.$1}_${s.width.round()}_$what');
         }
 
@@ -601,8 +600,11 @@ void main() {
         ..dotReach = 0.5
         ..dotColor = 2
         ..dots = [
-          for (var i = 0; i < 16; i++)
-            Dot(Offset(0.548 + 0.215 * sin(i * pi / 8) * (i >= 6 && i <= 10 ? 0.72 : 1), 0.36 - 0.18 * cos(i * pi / 8)), 2)
+          for (final p in const [
+            (.54, .078), (.615, .09), (.675, .125), (.712, .175), (.715, .225), (.685, .275), (.64, .32), (.585, .365), //
+            (.495, .365), (.44, .32), (.395, .275), (.365, .225), (.368, .175), (.405, .125), (.465, .09),
+          ])
+            Dot(Offset(p.$1, p.$2), 2)
         ];
     });
     await run(t, 700);
