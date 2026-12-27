@@ -306,6 +306,7 @@ class FitRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
         height: height,
+        width: double.infinity,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,

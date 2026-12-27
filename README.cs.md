@@ -45,7 +45,7 @@ Vyber paletu, přidej glitch, otoč ho libovolným směrem, porovnej s originál
 
 ## Foťák s živými efekty
 
-![Neon, infračervený film, overlay a zlatá spirála ve foťáku](docs/img/camera.png)
+![Neon, infračervený film, overlay a obtažený tvar ve foťáku](docs/img/camera.png)
 
 Na iPhonu a Androidu běží všechny nástroje rovnou v hledáčku: libovolný vzhled a k tomu až tři efekty najednou, včetně čočky, kaleidoskopu, mozaiky, neonu, kresby, termokamery a slabého signálu z [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Tahem do strany je měníš, fotka se uloží v plném rozlišení.
 

@@ -18,7 +18,7 @@ import zipfile
 REPO = 'Berwiin/MLAB'
 BUNDLE = 'cz.m.lab'
 RAW = f'https://raw.githubusercontent.com/{REPO}/main'
-SHOTS = ['neon', 'dithr', 'infra', 'overlay', 'grain', 'look', 'film', 'grid']
+SHOTS = ['1_camera', '2_overlay', '3_points', '4_look', '5_grid', '6_dithr', '7_infra', '8_grain', '9_film']
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 
@@ -95,12 +95,12 @@ def build():
         'name': 'MLAB',
         'bundleIdentifier': BUNDLE,
         'developerName': 'Berwiin',
-        'subtitle': 'Čtyři laboratoře pro fotky a videa',
-        'localizedDescription': 'DITHR, GRAIN, INFRA a FILM v jedné aplikaci: dithering, analogový film, infračervený film '
-        'a filmové emulace pro fotky i videa. Foťák s živými efekty, overlay a mřížkami, střih videa, vrstvy a masky. '
+        'subtitle': 'Foťák s živými efekty a čtyři foto laboratoře',
+        'localizedDescription': 'Foťák s živými efekty, overlay pro hyperlapsy, body a mřížkami. K tomu čtyři laboratoře pro fotky i videa: DITHR, GRAIN, '
+        'INFRA a FILM, tedy dithering, analogový film, infračervený film a filmové emulace. Střih videa, vrstvy a masky. '
         'Zdarma, bez účtu, všechno zůstává v telefonu.\n\n'
-        'Four labs in one app: dithering, analog film, infrared film and film emulations for photos and videos. Camera with '
-        'live effects, overlay and grids, video editing, layers and masks. Free, no account, everything stays on your device.',
+        'A camera with live effects, an overlay for hyperlapses, points and grids. Plus four labs for photos and videos: '
+        'dithering, analog film, infrared film and film emulations. Video editing, layers and masks. Free, no account, everything stays on your device.',
         'iconURL': icon,
         'tintColor': 'C6FF1A',
         'category': 'photo-video',

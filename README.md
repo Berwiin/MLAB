@@ -45,7 +45,7 @@ Pick a palette, add a glitch, turn it to any direction, compare with the origina
 
 ## A camera with live effects
 
-![Neon, infrared, overlay and golden spiral in the camera](docs/img/camera.png)
+![Neon, infrared, overlay and a traced shape in the camera](docs/img/camera.png)
 
 On iPhone and Android the labs run right in the viewfinder: any look plus up to three effects at once, including the lens, kaleidoscope, mosaic, neon, sketch, thermal and weak signal effects from [M-POWERPLAY-FX](https://github.com/Berwiin/M-powerplay-FX). Swipe to change them, the photo is saved in full resolution.
 
