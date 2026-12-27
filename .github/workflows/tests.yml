@@ -1,14 +1,20 @@
-name: Test obrazovek
+name: Testy
 
-# Pomocny test, zadna platforma: hlida, ze se na telefonu i pocitaci vsechno vejde na obrazovku
-# ve vsech jazycich. Vydani aplikace na nem nezavisi.
-on: workflow_dispatch
+# Pomocne testy, zadne platformy. layout hlida, ze se vsechno vejde na obrazovku ve vsech jazycich,
+# bench meri rychlost efektu. Vydani aplikace na nich nezavisi.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'bench = mereni rychlosti, prazdne = obrazovky'
+        default: ''
 
 permissions:
   contents: write
 
 jobs:
   layout:
+    if: inputs.only != 'bench'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,3 +32,18 @@ jobs:
           exit $R
       - if: always()
         run: bash selftest/publish.sh layout ${{ github.token }}
+
+  bench:
+    if: inputs.only == 'bench'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: |
+          mkdir -p out
+          dart compile exe tool/bench.dart -o bench
+          ./bench "$(ls showcase/photos/*.jpg | head -1)" out | tee out/bench.txt
+      - if: always()
+        run: bash selftest/publish.sh bench ${{ github.token }}
