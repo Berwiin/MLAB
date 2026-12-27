@@ -102,7 +102,7 @@ void fxTracePaper(Frame f, FxCtx c, P p) {
   final kb = (bleed * 256).round(), kp = (paper * 256).round(), ks = (spots * 256).round();
   final d = f.rgba;
   // o kolik vlakna odtahnou inkoust do stran
-  final pull = ((1 + bleed * 5) * u * 256 / 60).round();
+  final pull = ((0.5 + bleed * 4) * u * 256 / 60).round();
   final n = w * h;
   for (var i = 0, px = 0, py = 0; i < n; i++, px++) {
     if (px == w) {

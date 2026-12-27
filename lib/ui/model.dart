@@ -1946,14 +1946,16 @@ class EditorModel extends ChangeNotifier {
 
   Future<void> deleteMany(List<HistoryItem> items) async {
     for (final it in items) {
-      try {
-        await (await _historyDir(it.id)).delete(recursive: true);
-      } catch (_) {}
       history.remove(it);
       pins.remove(it.id);
     }
     notifyListeners();
     await _savePins();
+    for (final it in items) {
+      try {
+        await (await _historyDir(it.id)).delete(recursive: true);
+      } catch (_) {}
+    }
   }
 
   Future<void> _loadPresets() async {

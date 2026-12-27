@@ -178,6 +178,7 @@ void main() {
     await run(t, 300);
     await t.tap(find.text('Smazat').last);
     await run(t, 500);
+    await until(t, () => Directory('${data.path}/history').listSync().length == 9);
     expect(Directory('${data.path}/history').listSync().length, 9);
     expect(tiles.evaluate().length, n - 3 < 9 ? greaterThanOrEqualTo(n - 3) : 9);
     // nejvys sest pripnutych

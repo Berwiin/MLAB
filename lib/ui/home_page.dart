@@ -140,8 +140,8 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (ok != true) return;
-    await m.deleteMany(items);
     if (mounted) setState(_picked.clear);
+    await m.deleteMany(items);
   }
 
   // ----- vyber vice fotek a pripinani -----

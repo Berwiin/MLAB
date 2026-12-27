@@ -128,15 +128,21 @@ class _FloatWindowState extends State<_FloatWindow> {
               child: GestureDetector(
                 key: const ValueKey('float_bar'),
                 behavior: HitTestBehavior.opaque,
-                onDoubleTap: () => setState(() => p.folded = !p.folded),
                 onPanUpdate: (d) => setState(() => p.at = Offset(right - d.delta.dx, top + d.delta.dy)),
                 child: Container(
                   height: 32,
                   color: St.card2,
                   padding: const EdgeInsets.only(left: 10),
                   child: Row(children: [
-                    Icon(Icons.drag_indicator, size: 16, color: St.t54),
-                    const Spacer(),
+                    // dvojklik jen mimo tlacitka, jinak by na nej kazde tlacitko cekalo
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onDoubleTap: () => setState(() => p.folded = !p.folded),
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: Icon(Icons.drag_indicator, size: 16, color: St.t54)),
+                      ),
+                    ),
                     b(p.folded ? Icons.unfold_more : Icons.unfold_less, p.folded ? 'Rozbalit' : 'Sbalit',
                         () => setState(() => p.folded = !p.folded)),
                     b(Icons.vertical_split_outlined, 'Připnout zpátky doprava', _dock),

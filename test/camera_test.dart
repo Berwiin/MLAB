@@ -330,6 +330,9 @@ void main() {
     final again = await open(t, const Size(430, 932));
     expect(again.setup.grid, 5);
     expect(again.setup.points.length, 2);
+    for (var i = 0; i < 60 && again.view.ghost == null; i++) {
+      await run(t, 100);
+    }
     expect(again.view.ghost, isNotNull);
     await close(t);
   });
