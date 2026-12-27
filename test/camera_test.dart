@@ -148,7 +148,7 @@ void main() {
 
   Future<void> shot(WidgetTester t, String name) => t.runAsync(() async {
         final b = _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
+        final d = await (await b.toImage(pixelRatio: name.startsWith('readme_') ? 2 : 1)).toByteData(format: ui.ImageByteFormat.png);
         (File('out/$name.png')..parent.createSync(recursive: true)).writeAsBytesSync(d!.buffer.asUint8List());
       });
 

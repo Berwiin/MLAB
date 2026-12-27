@@ -21,6 +21,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test test/engine_test.dart
+      - run: python3 ci/source.py check
 
   android:
     needs: test
@@ -112,6 +113,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - run: python3 ci/source.py body "${{ steps.ver.outputs.tag }}" > body.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
@@ -119,25 +121,9 @@ jobs:
           name: MLAB ${{ steps.ver.outputs.tag }}
           files: dist/*
           make_latest: true
-          body: |
-            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. 8 jazyků / 8 languages.
+          body_path: body.md
 
-            **Nové ve verzi / New in ${{ steps.ver.outputs.tag }}**
-
-            * Efekty Pauzovací papír a Sledování / Trace paper and Tracking effects
-            * Foťák: dvě spouště (druhá dělá z fotky rovnou overlay), náhled overlay, kontrast a hrany, body ve tvarech se spojnicemi, náhledy efektů, intenzita / Camera: two shutters, overlay preview, contrast and edges, shaped and linked points, effect previews, intensity
-            * Úvod: pevná hlavička, připnutí až 6 fotek, hromadné mazání / Home: fixed header, up to 6 pinned photos, delete many at once
-            * Počítač: nastavení hned vpravo nebo v plovoucím okně, složky stejných efektů, obrysy masek, mřížky u ořezu / Desktop: settings open at once or float in a window, folders of equal effects, mask outlines, crop grids
-            * Kopírování všech úprav na další fotku / Copy all edits to another photo
-
-            | Soubor / File | Systém / System |
-            | --- | --- |
-            | MLAB.ipa | iPhone, iPad, iOS 15+ (SideStore, FlareStore) |
-            | MLAB.apk | Android 7+ |
-            | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
-            | MLAB-macOS-portable.zip | macOS 13+, jen aplikace, spustíš ji odkudkoliv / just the app, runs from anywhere |
-            | MLAB.exe | Windows 10, 11, jeden soubor bez instalace / one file, no installation |
-
-            Hlásí Android při instalaci konflikt se starou verzí 9.x? Nejdřív ji odinstaluj. / Android reports a conflict with an old 9.x build? Uninstall it first.
-
-            [Podpoř projekt na Ko-fi / Support MLAB on Ko-fi](https://ko-fi.com/martinfilip)
+  # apps.json: nova verze se objevi ve FlareStore a SideStore jako aktualizace
+  source:
+    needs: release
+    uses: ./.github/workflows/source.yml

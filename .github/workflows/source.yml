@@ -1,0 +1,32 @@
+name: Zdroj pro telefon
+
+# Prepise apps.json, ze ktereho FlareStore a SideStore berou verze a aktualizace MLAB.
+# Pousti se samo po kazdem vydani (build.yml) a kdyz se vydani na GitHubu rucne upravi nebo smaze.
+on:
+  workflow_call:
+  workflow_dispatch:
+  release:
+    types: [published, edited, deleted]
+
+permissions:
+  contents: write
+
+concurrency: zdroj
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - run: python3 ci/source.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          git config user.name mlab-source
+          git config user.email mlab-source@users.noreply.github.com
+          git add apps.json
+          git diff --cached --quiet && { echo "Beze zmeny"; exit 0; }
+          git commit -qm "Zdroj pro telefon: $(python3 -c "import json; print(json.load(open('apps.json'))['apps'][0]['version'])")"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin main && exit 0; sleep 5; done
+          exit 1
