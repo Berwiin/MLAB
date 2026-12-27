@@ -235,10 +235,10 @@ void main() {
         await look('efekty');
         c.edit(() => c.setup.fx = [null, null, null]);
         c.edit(() => c.panel = 2);
+        await look('overlay');
         for (final k in ['Průhlednost', 'Kontrast', 'Jas', 'Hrany']) {
           expect(find.text(tr(k)), findsOneWidget, reason: k);
         }
-        await look('overlay');
         c.edit(() {
           c.panel = 3;
           c.setup
