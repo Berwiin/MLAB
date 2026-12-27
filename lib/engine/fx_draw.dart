@@ -85,7 +85,7 @@ void fxTracePaper(Frame f, FxCtx c, P p) {
     var ir = ink[0], ig = ink[1], ib = ink[2];
     if (variant == 1) {
       // barevny tisk: papirem prosvita puvodni barva
-      final m = max(r, max(g, b)), q = m - min(r, min(g, b));
+      final m = max(r, max(g, b)), q = m - min<int>(r, min<int>(g, b));
       ir = (r * 170) >> 8;
       ig = (g * 170) >> 8;
       ib = (b * 170) >> 8;
@@ -162,7 +162,7 @@ List<TrackBlob> findBlobs(Frame f, int mode, int count, double size) {
         max(4, ((x1 - x0 + 2) * f.w / gw * size).round()),
         max(4, ((y1 - y0 + 2) * f.h / gh * size).round())));
     for (var y = max(0, cy - gap); y <= min(gh - 1, cy + gap); y++) {
-      v.fillRange(y * gw + max(0, cx - gap), y * gw + min(gw - 1, cx + gap) + 1, 0);
+      v.fillRange(y * gw + max<int>(0, cx - gap), y * gw + min<int>(gw - 1, cx + gap) + 1, 0);
     }
   }
   return out;
