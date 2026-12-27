@@ -366,7 +366,7 @@ void main() {
     await run(t, 300);
     m.change((x) => x.straighten = 4, instant: true);
     await run(t, 500);
-    expect(grid(), findsOneWidget);
+    expect(grid(), findsNWidgets(15)); // 14 nahledu v panelu a jedna pres obraz
     await shot(t, 'pc_4_orez');
     await t.tap(find.byKey(const ValueKey('angle_reset')));
     await run(t, 200);

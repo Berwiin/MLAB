@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:dithr/engine/fx.dart';
 import 'package:dithr/l10n.dart';
 import 'package:dithr/ui/camera_guides.dart';
 import 'package:dithr/ui/camera_page.dart';
