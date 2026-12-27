@@ -3,7 +3,7 @@
 mkdir -p out
 A() { timeout 60 adb "$@"; }
 A root; sleep 3; A wait-for-device # Android 11 jinak slozku aplikace neukaze
-timeout 300 adb install -r -g MLAB.apk || exit 1
+timeout 300 adb install -r -g MLAB.apk || { echo "instalace se nepovedla, zkousim znovu"; adb kill-server; sleep 10; timeout 300 adb install -r -g MLAB.apk; } || exit 1
 A logcat -c
 A shell monkey -p cz.m.lab -c android.intent.category.LAUNCHER 1 >/dev/null
 D=/sdcard/Android/data/cz.m.lab/files/selftest
