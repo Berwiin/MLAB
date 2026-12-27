@@ -36,22 +36,19 @@ class LookTab extends StatelessWidget {
             p.look < 0 ? (_) {} : (v) => m.change((x) => x.lookAmount = v)),
       ),
       // varianty filtru jako ve filmovych aplikacich: vybledly, teply, v2
-      SizedBox(
-        height: 36,
-        child: HList(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [
-            for (var v = 0; v < kLookVariants.length; v++)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: PixelToggle(
-                  label: kLookVariants[v],
-                  selected: p.lookVar == v,
-                  onTap: () => m.change((x) => x.lookVar = v, instant: true),
-                ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: FitRow(height: 36, children: [
+          for (var v = 0; v < kLookVariants.length; v++)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: PixelToggle(
+                label: kLookVariants[v],
+                selected: p.lookVar == v,
+                onTap: () => m.change((x) => x.lookVar = v, instant: true),
               ),
-          ],
-        ),
+            ),
+        ]),
       ),
       Expanded(
         child: ListView(
@@ -177,10 +174,7 @@ class _EditsTabState extends State<EditsTab> {
                 kGrainEdits[i].tags.any((t) => tr(t).toLowerCase().contains(ql))))
           i
     ];
-    Widget chip(String label, bool on, VoidCallback tap) => Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: PixelToggle(label: label, selected: on, onTap: tap),
-        );
+    Widget chip(String label, bool on, VoidCallback tap) => PixelToggle(label: label, selected: on, onTap: tap);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -194,25 +188,20 @@ class _EditsTabState extends State<EditsTab> {
           ),
         ),
       ),
-      SizedBox(
-        height: 34,
-        child: HList(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-          chip('Vše', cat.isEmpty, () => setState(() => cat = '')),
-          for (final c in cats) chip(c, cat == c, () => setState(() => cat = cat == c ? '' : c)),
-        ]),
-      ),
-      const SizedBox(height: 6),
-      SizedBox(
-        height: 34,
-        child: HList(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-          for (final t in kEditTags) chip(t, tag == t, () => setState(() => tag = tag == t ? '' : t)),
-        ]),
-      ),
       Expanded(
         child: ListView(
           key: const PageStorageKey('edits_grain'),
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
           children: [
+            // kategorie a nalady jsou videt vsechny, seznam pokracuje pod nimi
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              chip('Vše', cat.isEmpty, () => setState(() => cat = '')),
+              for (final c in cats) chip(c, cat == c, () => setState(() => cat = cat == c ? '' : c)),
+            ]),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final t in kEditTags) chip(t, tag == t, () => setState(() => tag = tag == t ? '' : t)),
+            ]),
             FavFilter(favOnly: favOnly, onChanged: (v) => m.setFavOnly('edit', v)),
             Text(
                 tr(byInput('{0} úprav. Klepnutím použiješ, a pak můžeš cokoliv doladit.',

@@ -26,6 +26,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'side.dart';
+
 class _Paths extends PathProviderPlatform {
   final String root;
   _Paths(this.root);
@@ -147,6 +149,7 @@ void main() {
     await run(t, 200);
     expect(offset(), greaterThan(100));
     expect(top('MLAB'), logo);
+    expect(sideways(t), isEmpty);
     expect(t.takeException(), isNull);
     await close(t);
   });
@@ -236,6 +239,7 @@ void main() {
             DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(i);
             await run(t, 400);
             expect(t.takeException(), isNull, reason: 'zalozka $i');
+            expect(sideways(t), isEmpty, reason: 'zalozka $i');
           }
         }
         await close(t);
@@ -244,6 +248,38 @@ void main() {
       }
     });
   }
+
+  testWidgets('telefon: vsechny zalozky a volby jsou videt', (t) async {
+    deskOverride = false;
+    for (final (w, h) in [(360.0, 640.0), (430.0, 932.0)]) {
+      size(t, Size(w, h));
+      for (var tool = 0; tool < 4; tool++) {
+        late EditorModel m;
+        await t.runAsync(() async {
+          m = EditorModel()..activeTool = tool;
+          await m.loadImage(car(700, 500));
+          m.showHoldHint = false;
+        });
+        St.apply(tool);
+        await t.pumpWidget(app(EditorPage(m)));
+        await run(t, 700);
+        final n = tabCount(t);
+        for (var i = 0; i < n; i++) {
+          DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(i);
+          await run(t, 500);
+          expect(t.takeException(), isNull, reason: 'nastroj $tool zalozka $i');
+          expect(sideways(t), isEmpty, reason: 'nastroj $tool zalozka $i');
+          final (px, what) = smallestText(t);
+          expect(px, greaterThan(6.5), reason: what);
+          if (w > 400 && (i < 2 || tool == 0 && i == 3)) await shot(t, 'tel_${tool}_$i');
+        }
+        if (w < 400) await shot(t, 'tel_maly_$tool');
+        await close(t);
+        await t.runAsync(() async => m.dispose());
+        await t.pump(const Duration(seconds: 3));
+      }
+    }
+  });
 
   testWidgets('pocitac: zapnuti ukaze nastaveni, okno, slozka, masky, orez a kopirovani', (t) async {
     deskOverride = true;

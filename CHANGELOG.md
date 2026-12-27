@@ -2,6 +2,24 @@
 
 Každá verze má česky a anglicky, co je v ní nového. Odsud se berou texty pro GitHub i pro zdroj v telefonu (`apps.json`).
 
+## 1.1.1
+
+### Česky
+
+* Foťák: žádné tlačítko už neutíká za pravý okraj obrazovky
+* Overlay má průhlednost, kontrast, jas a hrany vidět najednou, klepnutí na název hodnotu vrátí
+* Vzhledy a efekty mají tlačítko Vše, které je ukáže všechny v mřížce
+* Všechny mřížky foťáku a ořezu jsou vidět najednou
+* Editor v telefonu má všechny záložky vidět najednou, s ikonou
+
+### English
+
+* Camera: no button runs off the right edge of the screen any more
+* Overlay shows opacity, contrast, brightness and edges at once, tap a name to reset its value
+* Looks and effects have an All button that shows every one of them in a grid
+* All camera and crop grids are visible at once
+* The phone editor shows all tabs at once, each with an icon
+
 ## 1.1.0
 
 ### Česky

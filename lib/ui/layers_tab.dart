@@ -149,9 +149,7 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) asyn
                     divisions: 30, decimals: 1),
                 LSlider('Síla', l.strength, 0, 1.5, (v) => m.change((x) => x.layers[index].strength = v)),
                 const SectionLabel('Paleta'),
-                SizedBox(
-                  height: 54,
-                  child: HList(children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
                     for (var i = 0; i < kPalettes.length; i++)
                       GestureDetector(
                         onTap: () => m.change((x) {
@@ -159,7 +157,7 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) asyn
                           x.layers[index].custom = null;
                         }, instant: true),
                         child: Container(
-                          margin: const EdgeInsets.only(right: 6),
+                          width: 76,
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             border: Border.all(
@@ -176,12 +174,15 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) asyn
                               ]),
                             ),
                             const SizedBox(height: 3),
-                            Text(kPalettes[i].name, style: const TextStyle(fontSize: 10)),
+                            SizedBox(
+                                height: 14,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(kPalettes[i].name, maxLines: 1, style: const TextStyle(fontSize: 10)))),
                           ]),
                         ),
                       ),
-                  ]),
-                ),
+                ]),
                 const SectionLabel('Algoritmus'),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (var i = 0; i < kAlgos.length; i++)

@@ -18,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'side.dart';
+
 import 'ui_test.dart' show czechTexts;
 
 class _Paths extends PathProviderPlatform {
@@ -148,7 +150,7 @@ void main() {
 
   Future<void> shot(WidgetTester t, String name) => t.runAsync(() async {
         final b = _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final d = await (await b.toImage(pixelRatio: name.startsWith('readme_') ? 2 : 1)).toByteData(format: ui.ImageByteFormat.png);
+        final d = await (await b.toImage(pixelRatio: name.startsWith('readme_') ? 3 : 1)).toByteData(format: ui.ImageByteFormat.png);
         (File('out/$name.png')..parent.createSync(recursive: true)).writeAsBytesSync(d!.buffer.asUint8List());
       });
 
@@ -201,6 +203,97 @@ void main() {
     }
   }
 
+  for (final l in kLangs) {
+    testWidgets('fotak: nic neutika do strany, ${l.$3}', (t) async {
+      lang = l.$1;
+      final small = <String>[];
+      for (final s in const [Size(360, 640), Size(375, 667), Size(430, 932)]) {
+        final c = await open(t, s);
+        await t.runAsync(() => c.setGhost(Uint8List.fromList(img.encodeJpg(house(300, 400)))));
+        c.tuneGhost(x: 0.05);
+        Future<void> look(String what) async {
+          await run(t, 150);
+          expect(t.takeException(), isNull, reason: '$s $what');
+          expect(sideways(t), isEmpty, reason: '$s $what');
+          final (px, text) = smallestText(t);
+          if (px < 8) small.add('${px.toStringAsFixed(1)} $text');
+          expect(px, greaterThan(5.5), reason: '$s $what: $text');
+          if (l.$1 == 'cs' && s.width != 375 || l.$1 == 'de' && s.width == 360) await shot(t, 'cam_${l.$1}_${s.width.round()}_$what');
+        }
+
+        c.edit(() {
+          c.panel = 0;
+          c.setup.tool = 2;
+        });
+        await look('vzhled');
+        c.edit(() {
+          c.panel = 1;
+          c.setup.tool = -1;
+          c.setup.fx = [cameraFx('trace'), cameraFx('neon'), cameraFx('signal')];
+        });
+        await look('efekty');
+        c.edit(() => c.setup.fx = [null, null, null]);
+        c.edit(() => c.panel = 2);
+        for (final k in ['Průhlednost', 'Kontrast', 'Jas', 'Hrany']) {
+          expect(find.text(tr(k)), findsOneWidget, reason: k);
+        }
+        await look('overlay');
+        c.edit(() {
+          c.panel = 3;
+          c.setup
+            ..pointLink = true
+            ..points = const [Dot(Offset(0.2, 0.3), 5), Dot(Offset(0.7, 0.5), 5, shape: 3, size: 2)];
+        });
+        await look('body');
+        c.edit(() {
+          c.setup
+            ..dotMode = true
+            ..dotLink = true
+            ..dots = const [Dot(Offset(0.2, 0.3), 1), Dot(Offset(0.5, 0.3), 1)];
+        });
+        await look('kulicky');
+        c.edit(() => c.setup
+          ..dotMode = false
+          ..dots = []
+          ..points = []);
+        c.edit(() => c.panel = 4);
+        c.lockFocusAt(const Offset(0.4, 0.4));
+        await look('mrizka');
+        await t.tap(find.byKey(const ValueKey('grid_9')));
+        await run(t, 50);
+        expect(c.setup.grid, 9);
+        await close(t);
+      }
+      // ignore: avoid_print
+      print('${l.$1} mala pisma: ${small.toSet().join(', ')}');
+    });
+  }
+
+  testWidgets('fotak: Vše ukaze vsechny efekty v mrizce', (t) async {
+    final c = await open(t, const Size(430, 932));
+    c.edit(() => c.panel = 1);
+    await run(t, 900);
+    await t.tap(find.byKey(const ValueKey('all_fxlist')));
+    await run(t, 500);
+    await shot(t, 'cam_vse');
+    expect(find.byKey(const ValueKey('all_grid')), findsOneWidget);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('all_grid')), matching: find.text(tr(fxById(kCameraFx[4]).name))));
+    await run(t, 500);
+    expect(find.byKey(const ValueKey('all_grid')), findsNothing);
+    expect(c.setup.fx[0]!.id, kCameraFx[4]);
+    // posuvnik primo v panelu, bez preklikavani
+    await t.runAsync(() => c.setGhost(Uint8List.fromList(img.encodeJpg(house(300, 400)))));
+    c.edit(() => c.panel = 2);
+    await run(t, 200);
+    await t.drag(find.byType(Slider).at(2), const Offset(60, 0));
+    await run(t, 50);
+    expect(c.setup.ghostLight, greaterThan(0.1));
+    await t.tap(find.text('Jas'));
+    await run(t, 50);
+    expect(c.setup.ghostLight, 0);
+    await close(t);
+  });
+
   testWidgets('foceni s efekty, prekryvem, body a mrizkou', (t) async {
     final c = await open(t, const Size(430, 932));
     await shot(t, 'fotak_0');
@@ -232,7 +325,6 @@ void main() {
     expect(c.view.ghost, isNotNull);
     await shot(t, 'fotak_3_overlay');
     c.edit(() {
-      c.ghostTune = 3;
       c.setup
         ..ghostContrast = 0.5
         ..ghostEdges = 0.9;
@@ -499,6 +591,22 @@ void main() {
     });
     await run(t, 1500);
     await shot(t, 'readme_1');
+    c.edit(() {
+      c.panel = 3;
+      c.setup
+        ..tool = -1
+        ..dotMode = true
+        ..dotLink = true
+        ..dotReach = 0.5
+        ..dotColor = 2
+        ..dots = [
+          for (var i = 0; i < 16; i++)
+            Dot(Offset(0.548 + 0.215 * sin(i * pi / 8) * (i >= 6 && i <= 10 ? 0.72 : 1), 0.36 - 0.18 * cos(i * pi / 8)), 2)
+        ];
+    });
+    await run(t, 700);
+    await shot(t, 'readme_4');
+    c.edit(() => c.setup.dots = []);
     c.edit(() {
       c.panel = 4;
       c.setup

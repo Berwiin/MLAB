@@ -252,7 +252,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _filters() => HList(children: [
+  Widget _filters() => FitRow(height: 34, children: [
         _FilterChip('VŠE', _filter < 0, Colors.white, () => setState(() => _filter = -1)),
         for (var t = 0; t < kTools.length; t++)
           _FilterChip(kTools[t].name, _filter == t, kTools[t].accent, () => setState(() => _filter = t)),

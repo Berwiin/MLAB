@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
-import 'camera_guides.dart' show kGridNames;
 import 'desk.dart';
 import 'lang.dart';
 import '../engine/algos.dart';
@@ -474,17 +473,8 @@ class _CropTabState extends State<CropTab> {
         const SectionLabel('Vyrovnávací mřížka'),
         ValueListenableBuilder<int>(
           valueListenable: m.cropGrid,
-          builder: (_, g, __) => SizedBox(
-            height: 34,
-            child: HList(children: [
-              for (var i = 0; i < kGridNames.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Center(
-                      child: PixelToggle(label: kGridNames[i], selected: g == i, onTap: () => m.cropGrid.value = i)),
-                ),
-            ]),
-          ),
+          builder: (_, g, __) => GridPicker(
+              selected: g, accent: St.accent, text: St.t60, onPick: (i) => m.cropGrid.value = i),
         ),
         const SectionLabel('Poměr stran'),
         Wrap(spacing: 6, children: [

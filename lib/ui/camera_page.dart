@@ -258,7 +258,6 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool evOpen = false;
   int panel = 0; // 0 vzhled, 1 efekty, 2 prekryv, 3 body, 4 mrizka, -1 zavreno
   int slot = 0; // upravovany efekt
-  int ghostTune = 0; // co ridi posuvnik prekryvu
   bool auto = false; // efekt se meni sam
   int countdown = 0;
   bool shooting = false;
@@ -1137,7 +1136,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       body: SafeArea(
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth > c.maxHeight;
-          _ph = wide || c.maxHeight >= 740 ? 170 : 138;
+          _ph = wide || c.maxHeight >= 740 ? 172 : 152;
           final controls = [_tabs(), if (panel >= 0) SizedBox(height: _ph, child: _panel())];
           if (wide) {
             return Row(children: [
@@ -1241,14 +1240,18 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
               if (info != null && (afLock || aeLock || _split))
                 Positioned(
                   left: 10,
+                  right: 10,
                   top: 10,
-                  child: Row(children: [
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(children: [
                     _Box('OSTROST', afLock, () => setAfLock(!afLock), icon: afLock ? Icons.lock_rounded : Icons.lock_open_rounded),
                     const SizedBox(width: 6),
                     _Box('JAS', aeLock, () => setAeLock(!aeLock), icon: aeLock ? Icons.lock_rounded : Icons.lock_open_rounded),
                     const SizedBox(width: 6),
                     _Box('AUTO', false, unlock),
-                  ]),
+                  ])),
                 ),
               if (note.isNotEmpty)
                 Positioned(
@@ -1276,7 +1279,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     );
   }
 
-  double _ph = 138; // vyska panelu
+  double _ph = 152; // vyska panelu
 
   Widget _pip() {
     final g = view.ghost!;

@@ -656,7 +656,7 @@ class _EditorPageState extends State<EditorPage> {
   Widget _panel(double height) {
     final tabs = _tabs();
     final labelUp = TextStyle(
-        fontFamily: St.font, fontWeight: St.tabWeight, letterSpacing: St.tabSpacing, fontSize: 13);
+        fontFamily: St.font, fontWeight: St.tabWeight, letterSpacing: 0.2, fontSize: 10.5);
     return Container(
       height: height,
       decoration: BoxDecoration(
@@ -670,18 +670,18 @@ class _EditorPageState extends State<EditorPage> {
         key: ValueKey('tabs_${m.p.tool}'),
         length: tabs.length,
         child: Column(children: [
+          // vsechny zalozky jsou videt najednou, zadna neni schovana vpravo
           Padding(
-            padding: EdgeInsets.only(top: St.boxedTabs ? 10 : 0),
+            padding: EdgeInsets.fromLTRB(5, St.boxedTabs ? 7 : 3, 5, 0),
             child: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
               dividerColor: Colors.transparent,
               labelColor: St.boxedTabs ? St.onAccent : St.accent,
               unselectedLabelColor: St.boxedTabs ? St.text : St.t60,
               labelStyle: labelUp,
               unselectedLabelStyle: labelUp.copyWith(
                   fontWeight: St.pixel ? FontWeight.w700 : St.tabWeight),
-              labelPadding: EdgeInsets.symmetric(horizontal: St.boxedTabs ? 6 : 16),
+              labelPadding: EdgeInsets.zero,
+              indicatorPadding: EdgeInsets.all(St.boxedTabs ? 1.5 : 0),
               indicator: St.boxedTabs
                   // GRAIN: vybrana zalozka jako limetkovy stitek v cernem ramecku
                   ? BoxDecoration(color: St.accent, border: Border.all(color: St.text, width: 1))
@@ -689,20 +689,24 @@ class _EditorPageState extends State<EditorPage> {
                       borderSide: BorderSide(color: St.accent, width: St.pixel ? 3 : 2),
                       borderRadius: St.pixel ? BorderRadius.zero : BorderRadius.circular(2),
                     ),
-              indicatorSize: TabBarIndicatorSize.label,
+              indicatorSize: TabBarIndicatorSize.tab,
               tabs: [
                 for (final t in tabs)
-                  St.boxedTabs
-                      ? Tab(
-                          height: 34,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            decoration: BoxDecoration(border: Border.all(color: St.text, width: 1)),
-                            alignment: Alignment.center,
-                            child: Text(t.$1),
-                          ),
-                        )
-                      : Tab(text: tr(t.$1)),
+                  Tab(
+                    key: ValueKey('tab_${t.$1}'),
+                    height: 46,
+                    child: Container(
+                      margin: EdgeInsets.all(St.boxedTabs ? 1.5 : 0),
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: St.boxedTabs ? BoxDecoration(border: Border.all(color: St.text, width: 1)) : null,
+                      alignment: Alignment.center,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(_railIcons[t.$1] ?? Icons.circle_outlined, size: 19),
+                        const SizedBox(height: 2),
+                        SizedBox(height: 14, child: FittedBox(fit: BoxFit.scaleDown, child: Text(t.$1, maxLines: 1))),
+                      ]),
+                    ),
+                  ),
               ],
             ),
           ),

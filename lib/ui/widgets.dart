@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import 'desk.dart';
+import 'camera_guides.dart' show GridPainter, kGridNames;
 import 'lang.dart';
 import '../engine/palettes.dart';
 import 'style.dart';
@@ -294,4 +295,77 @@ class LangButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rada tlacitek, ktera se vzdy vejde cela: kdyz je moc siroka, trochu se zmensi. Nic neutika do strany.
+class FitRow extends StatelessWidget {
+  final double height;
+  final List<Widget> children;
+  const FitRow({super.key, required this.height, required this.children});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            height: height,
+            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
+        ),
+      );
+}
+
+/// Vsechny mrizky najednou s nahledem, sedm v rade.
+class GridPicker extends StatelessWidget {
+  final int selected, turn;
+  final double picture; // vyska nahledu
+  final Color accent, text;
+  final ValueChanged<int> onPick;
+  const GridPicker(
+      {super.key,
+      required this.selected,
+      this.turn = 0,
+      this.picture = 42,
+      required this.accent,
+      required this.text,
+      required this.onPick});
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var r = 0; r < kGridNames.length; r += 7)
+          Row(children: [
+            for (var i = r; i < r + 7; i++)
+              Expanded(
+                child: i >= kGridNames.length
+                    ? const SizedBox()
+                    : GestureDetector(
+                        key: ValueKey('grid_$i'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onPick(i),
+                        child: Column(children: [
+                          Container(
+                            width: picture * 0.75,
+                            height: picture,
+                            decoration: BoxDecoration(
+                                color: const Color(0xFF161616),
+                                border: Border.all(color: selected == i ? accent : Colors.white24, width: selected == i ? 2 : 1)),
+                            child: CustomPaint(painter: GridPainter(i, turn, accent)),
+                          ),
+                          Container(
+                            height: 15,
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(kGridNames[i],
+                                  maxLines: 1,
+                                  style: TextStyle(color: selected == i ? accent : text, fontSize: 10, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ]),
+                      ),
+              ),
+          ]),
+      ]);
 }
