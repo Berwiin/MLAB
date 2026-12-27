@@ -116,7 +116,8 @@ Hotové verze jsou v **[Releases](https://github.com/Berwiin/MLAB/releases/lates
 | `MLAB.ipa` | iPhone a iPad, iOS 15+ | Nahraj do SideStore nebo FlareStore. IPA není podepsaná, podepíše ji instalátor. |
 | `MLAB.apk` | Android 7+ | Otevři soubor v telefonu a povol instalaci z tohoto zdroje. |
 | `MLAB-macOS.dmg` | macOS 13+ | Otevři a přetáhni MLAB do složky Aplikace. Aplikace není notarizovaná: když ji macOS při prvním spuštění odmítne, otevři Nastavení systému, Soukromí a zabezpečení, a dole klikni na Přesto otevřít. |
-| `MLAB-Windows.zip` | Windows 10 a 11 | Rozbal kamkoliv a spusť `MLAB.exe`. Když se ozve SmartScreen: Další informace, Přesto spustit. |
+| `MLAB.exe` | Windows 10 a 11 | Jeden soubor bez instalace. Dej ho kamkoliv a spusť. Když se ozve SmartScreen: Další informace, Přesto spustit. |
+| `MLAB-macOS-portable.zip` | macOS 13+ | Jen samotná aplikace bez obrazu disku, spustíš ji odkudkoliv, třeba z flashky. |
 
 Jazyk se nastaví podle systému, přepneš ho vpravo nahoře na úvodní obrazovce (CZ, EN).
 

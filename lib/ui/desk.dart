@@ -31,6 +31,162 @@ class Inspector {
   static String? layer;
 
   static void close() => nav?.popUntil((r) => r.isFirst);
+
+  /// Odepnuta nastaveni: mala okna, ktera jdou posunout kamkoliv nad obrazek.
+  static final floats = ValueNotifier<List<FloatPanel>>(const []);
+
+  static void float(SheetBuilder builder) {
+    final n = floats.value.length;
+    floats.value = [...floats.value, FloatPanel(builder, Offset(24.0 + n * 26, 24.0 + n * 26))];
+  }
+
+  static void closeFloat(FloatPanel p) => floats.value = [for (final f in floats.value) if (f != p) f];
+
+  static void raise(FloatPanel p) {
+    if (floats.value.isNotEmpty && floats.value.last != p) floats.value = [for (final f in floats.value) if (f != p) f, p];
+  }
+}
+
+class FloatPanel {
+  final SheetBuilder builder;
+  Offset at; // od praveho horniho rohu
+  Size size = const Size(320, 430);
+  bool folded = false;
+  final key = GlobalKey();
+  FloatPanel(this.builder, this.at);
+}
+
+/// Vrstva s plovoucimi okny nad celym editorem.
+class FloatLayer extends StatelessWidget {
+  const FloatLayer({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<List<FloatPanel>>(
+        valueListenable: Inspector.floats,
+        builder: (_, list, __) => LayoutBuilder(
+          builder: (_, c) => Stack(children: [for (final p in list) _FloatWindow(p, c.biggest, key: p.key)]),
+        ),
+      );
+}
+
+class _FloatWindow extends StatefulWidget {
+  final FloatPanel p;
+  final Size area;
+  const _FloatWindow(this.p, this.area, {super.key});
+
+  @override
+  State<_FloatWindow> createState() => _FloatWindowState();
+}
+
+class _PopWatch extends NavigatorObserver {
+  final VoidCallback done;
+  _PopWatch(this.done);
+  @override
+  void didPop(Route route, Route? previousRoute) {
+    if (previousRoute?.isFirst ?? true) done();
+  }
+}
+
+class _FloatWindowState extends State<_FloatWindow> {
+  FloatPanel get p => widget.p;
+  // smazani efektu zavira stranku, s ni zmizi i okno
+  late final _watch = _PopWatch(
+      () => WidgetsBinding.instance.addPostFrameCallback((_) => Inspector.closeFloat(p)));
+
+  void _dock() {
+    final b = p.builder;
+    final nav = Inspector.nav;
+    Inspector.closeFloat(p);
+    if (nav != null) showSheet<void>(nav.context, builder: b, dock: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.area;
+    final w = p.size.width.clamp(250.0, a.width).toDouble();
+    final h = p.folded ? 34.0 : p.size.height.clamp(160.0, a.height).toDouble();
+    // okno nejde odtahnout mimo, aby slo vzdy chytit
+    final right = p.at.dx.clamp(0.0, (a.width - w).clamp(0.0, double.infinity)).toDouble();
+    final top = p.at.dy.clamp(0.0, (a.height - 34).clamp(0.0, double.infinity)).toDouble();
+    Widget b(IconData i, String tip, VoidCallback f) => IconButton(
+        visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, iconSize: 17, tooltip: tr(tip), onPressed: f, icon: Icon(i, color: St.t70));
+    return Positioned(
+      right: right,
+      top: top,
+      width: w,
+      height: h,
+      child: Listener(
+        onPointerDown: (_) => Inspector.raise(p),
+        child: Material(
+          elevation: 14,
+          color: St.panel,
+          shape: RoundedRectangleBorder(side: BorderSide(color: St.accent, width: 1.4), borderRadius: BorderRadius.circular(6)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            MouseRegion(
+              cursor: SystemMouseCursors.move,
+              child: GestureDetector(
+                key: const ValueKey('float_bar'),
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap: () => setState(() => p.folded = !p.folded),
+                onPanUpdate: (d) => setState(() => p.at = Offset(right - d.delta.dx, top + d.delta.dy)),
+                child: Container(
+                  height: 32,
+                  color: St.card2,
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Row(children: [
+                    Icon(Icons.drag_indicator, size: 16, color: St.t54),
+                    const Spacer(),
+                    b(p.folded ? Icons.unfold_more : Icons.unfold_less, p.folded ? 'Rozbalit' : 'Sbalit',
+                        () => setState(() => p.folded = !p.folded)),
+                    b(Icons.vertical_split_outlined, 'Připnout zpátky doprava', _dock),
+                    b(Icons.close, 'Zavřít nastavení', () => Inspector.closeFloat(p)),
+                  ]),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Offstage(
+                offstage: p.folded,
+                child: Stack(children: [
+                  HeroControllerScope.none(
+                    child: Navigator(
+                      observers: [_watch],
+                      onGenerateInitialRoutes: (_, __) => [
+                        PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const SizedBox()),
+                        PageRouteBuilder<void>(
+                          transitionDuration: Duration.zero,
+                          reverseTransitionDuration: Duration.zero,
+                          pageBuilder: (ctx, _, __) => ValueListenableBuilder<int>(
+                            valueListenable: themeTick,
+                            builder: (ctx, _, __) => Material(
+                                color: St.panel,
+                                child: Padding(padding: const EdgeInsets.only(top: 10), child: p.builder(ctx, null))),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    bottom: 0,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.resizeUpRightDownLeft,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanUpdate: (d) => setState(() => p.size = Size(w - d.delta.dx, h + d.delta.dy)),
+                        child: SizedBox(width: 18, height: 18, child: Icon(Icons.south_west, size: 13, color: St.t54)),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 typedef SheetBuilder = Widget Function(BuildContext context, ScrollController? scroll);
@@ -64,14 +220,22 @@ Future<T?> showSheet<T>(
           builder: (ctx, _, __) => Material(
             color: St.panel,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                IconButton(
+                  key: const ValueKey('undock'),
+                  tooltip: tr('Odepnout do okna, které jde posouvat'),
+                  icon: Icon(Icons.open_in_new, size: 18, color: St.t54),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Inspector.float(builder);
+                  },
+                ),
+                IconButton(
                   tooltip: tr('Zavřít nastavení'),
                   icon: Icon(Icons.close, size: 18, color: St.t54),
                   onPressed: () => Navigator.pop(ctx),
                 ),
-              ),
+              ]),
               Expanded(child: builder(ctx, null)),
             ]),
           ),
@@ -197,8 +361,7 @@ class CmdGroup {
 
 /// Spolecna nabidka jazyka.
 CmdGroup langMenu() => CmdGroup('Jazyk', [
-      Cmd('Čeština', langEn ? () => Lang.set(false) : null),
-      Cmd('English', langEn ? null : () => Lang.set(true)),
+      for (final l in kLangs) Cmd(l.$3, lang == l.$1 ? null : () => Lang.set(l.$1)),
     ]);
 
 /// Klavesove zkratky a na Macu systemova nabidka nahore. Plati jen pro obrazovku,
@@ -249,7 +412,7 @@ class _DeskCommandsState extends State<DeskCommands> {
     if (!Platform.isMacOS || !mounted || !_top) return;
     final groups = widget.groups();
     final sig = [
-      langEn,
+      lang,
       for (final g in groups) ...[g.label, for (final c in g.items) '${c?.label}${c?.run != null}']
     ].join('|');
     if (sig == _shown) return;

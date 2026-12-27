@@ -230,3 +230,68 @@ Future<int?> showColorDialog(BuildContext context, int initial, {bool deletable 
     ),
   );
 }
+
+/// Ikona jazyku a zkratka zvoleneho. Kliknutim nabidka osmi jazyku.
+class LangButton extends StatelessWidget {
+  const LangButton({super.key});
+
+  Future<void> _open(BuildContext context) async {
+    if (deskUi) {
+      final box = context.findRenderObject()! as RenderBox;
+      return showContextMenu(context, box.localToGlobal(Offset(0, box.size.height)), [
+        for (final l in kLangs) Cmd('${lang == l.$1 ? '✓ ' : ''}${l.$3}', () => Lang.set(l.$1)),
+      ]);
+    }
+    final c = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF161616),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final l in kLangs)
+              ListTile(
+                key: ValueKey('lang_${l.$1}'),
+                dense: true,
+                leading: SizedBox(
+                  width: 28,
+                  child: Text(l.$2,
+                      style: TextStyle(color: lang == l.$1 ? kAccent : Colors.white54, fontSize: 14, fontWeight: FontWeight.w900)),
+                ),
+                title: Text(l.$3, style: const TextStyle(color: Colors.white, fontSize: 16)),
+                trailing: lang == l.$1 ? const Icon(Icons.check_rounded, color: kAccent) : null,
+                onTap: () => Navigator.pop(ctx, l.$1),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (c != null) await Lang.set(c);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    LangScope.watch(context);
+    return Semantics(
+      button: true,
+      label: tr('Jazyk'),
+      child: GestureDetector(
+        key: const ValueKey('lang'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: BoxDecoration(border: Border.all(color: Colors.white24, width: 1.2)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.translate_rounded, color: Colors.white, size: 17),
+            const SizedBox(width: 7),
+            Text(kLangs.firstWhere((l) => l.$1 == lang).$2,
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          ]),
+        ),
+      ),
+    );
+  }
+}

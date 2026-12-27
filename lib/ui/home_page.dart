@@ -126,113 +126,257 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _confirmDelete(HistoryItem it) async {
+  Future<void> _confirmDelete(List<HistoryItem> items) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: _card,
-        title: const Text('Smazat z historie?', style: TextStyle(color: Colors.white)),
+        title: Text(items.length == 1 ? 'Smazat z historie?' : tr('Smazat vybrané z historie? Počet: {0}', [items.length]),
+            style: const TextStyle(color: Colors.white, fontSize: 19)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Zrušit')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Smazat')),
         ],
       ),
     );
-    if (ok == true) await m.deleteHistory(it);
+    if (ok != true) return;
+    await m.deleteMany(items);
+    if (mounted) setState(_picked.clear);
   }
+
+  // ----- vyber vice fotek a pripinani -----
+
+  bool _picking = false;
+  final _picked = <String>{};
+
+  List<HistoryItem> get _shown => [for (final h in m.history) if (_filter < 0 || h.tool == _filter) h];
+  List<HistoryItem> get _chosen => [for (final h in m.history) if (_picked.contains(h.id)) h];
+
+  void _setPicking(bool on, [HistoryItem? first]) => setState(() {
+        _picking = on;
+        _picked.clear();
+        if (first != null) _picked.add(first.id);
+      });
+
+  void _pick(HistoryItem it) => setState(() {
+        if (!_picked.remove(it.id)) _picked.add(it.id);
+      });
+
+  void _pin(List<HistoryItem> items, bool on) {
+    if (!m.setPinned(items, on)) {
+      showToast(context, tr('Připnout jde nejvýš {0} fotek', [EditorModel.maxPins]));
+    }
+  }
+
+  /// Podrzeni fotky: pripnout, vybrat vic, smazat.
+  Future<void> _itemMenu(HistoryItem it) async {
+    HapticFeedback.mediumImpact();
+    final pinned = m.isPinned(it);
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: _card,
+      showDragHandle: true,
+      builder: (ctx) {
+        Widget item(IconData icon, String text, int v, [Color color = Colors.white]) => ListTile(
+              leading: Icon(icon, color: color),
+              title: Text(text, style: TextStyle(color: color)),
+              onTap: () => Navigator.pop(ctx, v),
+            );
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            item(pinned ? Icons.push_pin : Icons.push_pin_outlined, pinned ? 'Odepnout' : 'Připnout nahoru', 0),
+            item(Icons.checklist_rounded, 'Vybrat více', 1),
+            item(Icons.delete_outline, 'Smazat', 2, Colors.redAccent),
+          ]),
+        );
+      },
+    );
+    if (!mounted || c == null) return;
+    if (c == 0) _pin([it], !pinned);
+    if (c == 1) _setPicking(true, it);
+    if (c == 2) _confirmDelete([it]);
+  }
+
+  Widget _tile(HistoryItem it, {void Function(Offset at)? onSecondary}) => _HistoryTile(
+        it,
+        pinned: m.isPinned(it),
+        picked: _picking ? _picked.contains(it.id) : null,
+        onTap: () => _picking ? _pick(it) : _openEditor(it.tool, () => m.openHistory(it)),
+        onLongPress: deskUi || _picking ? null : () => _itemMenu(it),
+        onSecondary: onSecondary,
+      );
+
+  /// Lista pri vyberu: kolik je vybrano a co s tim.
+  Widget _pickBar() {
+    final c = _chosen;
+    final allPinned = c.isNotEmpty && c.every(m.isPinned);
+    Widget b(IconData i, String t, VoidCallback? f, [Color color = Colors.white]) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: f,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(i, size: 22, color: f == null ? Colors.white24 : color),
+                const SizedBox(height: 4),
+                FittedBox(
+                    child: Text(t,
+                        style: TextStyle(color: f == null ? Colors.white24 : color, fontSize: 11, fontWeight: FontWeight.w700))),
+              ]),
+            ),
+          ),
+        );
+    return Container(
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+          color: _card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24, width: 1)),
+      child: Row(children: [
+        SizedBox(
+          width: 64,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('${c.length}', style: const TextStyle(color: kAccent, fontSize: 22, fontWeight: FontWeight.w900)),
+            const FittedBox(child: Text('VYBRÁNO', style: TextStyle(color: Colors.white54, fontSize: 9, letterSpacing: 1))),
+          ]),
+        ),
+        b(Icons.select_all_rounded, 'Vše', () {
+          final all = _shown;
+          final has = all.every((h) => _picked.contains(h.id));
+          setState(() => has ? _picked.clear() : _picked.addAll([for (final h in all) h.id]));
+        }),
+        b(allPinned ? Icons.push_pin : Icons.push_pin_outlined, allPinned ? 'Odepnout' : 'Připnout',
+            c.isEmpty ? null : () => _pin(c, !allPinned)),
+        b(Icons.delete_outline, 'Smazat', c.isEmpty ? null : () => _confirmDelete(c), Colors.redAccent),
+        b(Icons.close_rounded, 'Hotovo', () => _setPicking(false)),
+      ]),
+    );
+  }
+
+  Widget _filters() => HList(children: [
+        _FilterChip('VŠE', _filter < 0, Colors.white, () => setState(() => _filter = -1)),
+        for (var t = 0; t < kTools.length; t++)
+          _FilterChip(kTools[t].name, _filter == t, kTools[t].accent, () => setState(() => _filter = t)),
+      ]);
+
+  /// Logo, nastroje a filtry: stoji na miste, hybe se jen mrizka s fotkami.
+  List<Widget> _header() => [
+        const Row(children: [
+          Expanded(
+            child: Text('MLAB',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 6)),
+          ),
+          LangButton(),
+        ]),
+        const Text('Čtyři laboratoře pro tvoje fotky a videa',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white54, fontSize: 13)),
+        const SizedBox(height: 18),
+        // ctyri nastroje v jedne rade
+        Row(children: [
+          for (var t = 0; t < kTools.length; t++) ...[
+            if (t > 0) const SizedBox(width: 8),
+            Expanded(child: _ToolTile(t, onTap: () => _toolMenu(t))),
+          ],
+        ]),
+        if (m.error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(m.error!, maxLines: 3, style: const TextStyle(color: Colors.redAccent)),
+          ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 34,
+          child: Row(children: [
+            const Expanded(
+              child: Text('HISTORIE', style: TextStyle(color: Colors.white38, fontSize: 11, letterSpacing: 1.6)),
+            ),
+            if (m.history.isNotEmpty)
+              TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8)),
+                onPressed: () => _setPicking(!_picking),
+                child: Text(_picking ? 'Hotovo' : 'Vybrat', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(height: 34, child: _filters()),
+        const SizedBox(height: 10),
+      ];
 
   @override
   Widget build(BuildContext context) {
     if (deskUi) return ListenableBuilder(listenable: m, builder: (context, _) => _deskBuild(context));
-    return Scaffold(
-      backgroundColor: _bg,
-      bottomNavigationBar: _CameraBar(_openCamera),
-      body: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: m,
-          builder: (context, _) {
-            LangScope.watch(context);
-            final items = [for (final h in m.history) if (_filter < 0 || h.tool == _filter) h];
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              children: [
-                Row(children: [
-                  const Expanded(
-                    child: Text('MLAB',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w900, fontSize: 34, letterSpacing: 6)),
-                  ),
-                  // jazyk aplikace
-                  SizedBox(
-                    height: 30,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      _FilterChip('CZ', !langEn, Colors.white, () => Lang.set(false)),
-                      _FilterChip('EN', langEn, Colors.white, () => Lang.set(true)),
-                    ]),
-                  ),
-                ]),
-                const Text('Čtyři laboratoře pro tvoje fotky a videa',
-                    style: TextStyle(color: Colors.white54, fontSize: 13)),
-                const SizedBox(height: 18),
-                // ctyri nastroje v jedne rade
-                Row(children: [
-                  for (var t = 0; t < kTools.length; t++) ...[
-                    if (t > 0) const SizedBox(width: 8),
-                    Expanded(child: _ToolTile(t, onTap: () => _toolMenu(t))),
-                  ],
-                ]),
-                if (m.error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(m.error!, style: const TextStyle(color: Colors.redAccent)),
-                  ),
-                const SizedBox(height: 26),
-                const Text('HISTORIE',
-                    style: TextStyle(color: Colors.white38, fontSize: 11, letterSpacing: 1.6)),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 34,
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
-                    _FilterChip('VŠE', _filter < 0, Colors.white, () => setState(() => _filter = -1)),
-                    for (var t = 0; t < kTools.length; t++)
-                      _FilterChip(kTools[t].name, _filter == t, kTools[t].accent, () => setState(() => _filter = t)),
-                  ]),
-                ),
-                const SizedBox(height: 10),
-                if (items.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Zatím tu nic není. Vyber nástroj nahoře a otevři fotku nebo video.',
-                        style: TextStyle(color: Colors.white38, fontSize: 13)),
-                  )
-                else ...[
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: items.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
-                    itemBuilder: (context, i) {
-                      final it = items[i];
-                      return _HistoryTile(
-                        it,
-                        onTap: () => _openEditor(it.tool, () => m.openHistory(it)),
-                        onLongPress: () => _confirmDelete(it),
-                      );
-                    },
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Podržením položku smažeš.',
-                        style: TextStyle(fontSize: 11, color: Colors.white38)),
-                  ),
-                ],
-              ],
-            );
+    return ListenableBuilder(
+      listenable: m,
+      builder: (context, _) {
+        LangScope.watch(context);
+        final items = _shown;
+        const empty = Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Text('Zatím tu nic není. Vyber nástroj nahoře a otevři fotku nebo video.',
+              style: TextStyle(color: Colors.white38, fontSize: 13)),
+        );
+        final photos = [
+          SliverGrid.builder(
+            itemCount: items.length,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 160, mainAxisSpacing: 8, crossAxisSpacing: 8),
+            itemBuilder: (context, i) => _tile(items[i]),
+          ),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Podržením fotku připneš, vybereš nebo smažeš.',
+                  style: TextStyle(fontSize: 11, color: Colors.white38)),
+            ),
+          ),
+        ];
+        return PopScope(
+          canPop: !_picking,
+          onPopInvokedWithResult: (done, _) {
+            if (!done) _setPicking(false);
           },
-        ),
-      ),
+          child: Scaffold(
+            backgroundColor: _bg,
+            bottomNavigationBar: _CameraBar(_openCamera, instead: _picking ? _pickBar() : null),
+            body: SafeArea(
+              bottom: false,
+              child: LayoutBuilder(builder: (context, c) {
+                const side = EdgeInsets.symmetric(horizontal: 16);
+                // telefon na sirku: na pevnou hlavicku neni misto
+                if (c.maxHeight < 430) {
+                  return CustomScrollView(physics: const ClampingScrollPhysics(), slivers: [
+                    SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        sliver: SliverList.list(children: [..._header(), if (items.isEmpty) empty])),
+                    if (items.isNotEmpty)
+                      for (final s in photos) SliverPadding(padding: side, sliver: s),
+                  ]);
+                }
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _header()),
+                  ),
+                  if (items.isEmpty)
+                    const Padding(padding: side, child: empty)
+                  else
+                    Expanded(
+                      // kdyz se fotky vejdou, neda se s nimi hnout
+                      child: CustomScrollView(
+                        key: const ValueKey('photos'),
+                        physics: const ClampingScrollPhysics(),
+                        slivers: [for (final s in photos) SliverPadding(padding: side, sliver: s)],
+                      ),
+                    ),
+                ]);
+              }),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -240,7 +384,8 @@ class _HomePageState extends State<HomePage> {
 /// Spodni lista s fotakem.
 class _CameraBar extends StatelessWidget {
   final VoidCallback onTap;
-  const _CameraBar(this.onTap);
+  final Widget? instead; // pri vyberu fotek je tu jina lista
+  const _CameraBar(this.onTap, {this.instead});
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -248,7 +393,7 @@ class _CameraBar extends StatelessWidget {
         minimum: const EdgeInsets.only(bottom: 12),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Material(
+          child: instead ?? Material(
             color: _card,
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
@@ -358,7 +503,10 @@ class _HistoryTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final void Function(Offset at)? onSecondary; // prave tlacitko mysi
-  const _HistoryTile(this.it, {required this.onTap, this.onLongPress, this.onSecondary});
+  final bool pinned;
+  final bool? picked; // null = zrovna se nevybira
+  const _HistoryTile(this.it,
+      {required this.onTap, this.onLongPress, this.onSecondary, this.pinned = false, this.picked});
 
   @override
   Widget build(BuildContext context) {
@@ -387,6 +535,24 @@ class _HistoryTile extends StatelessWidget {
           ),
           if (it.isVideo)
             const Positioned(right: 6, bottom: 6, child: Icon(Icons.videocam, size: 18, color: Colors.white70)),
+          if (pinned)
+            Positioned(
+              left: 5,
+              top: 5,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                color: Colors.black87,
+                child: const Icon(Icons.push_pin, size: 13, color: kAccent, semanticLabel: 'pin'),
+              ),
+            ),
+          if (picked != null) ...[
+            if (picked!) Container(decoration: BoxDecoration(color: Colors.black38, border: Border.all(color: kAccent, width: 3), borderRadius: BorderRadius.circular(10))),
+            Positioned(
+              right: 6,
+              top: 6,
+              child: Icon(picked! ? Icons.check_circle : Icons.circle_outlined, size: 22, color: picked! ? kAccent : Colors.white),
+            ),
+          ],
         ]),
       ),
     );

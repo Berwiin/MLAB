@@ -1,8 +1,38 @@
-/// Jazyk aplikace. Zdrojove texty jsou cesky, anglictina je v tabulce [kEnglish].
+/// Jazyk aplikace. Zdrojove texty jsou cesky, anglictina je v tabulce [kEnglish],
+/// ostatni jazyky v lib/l10n. Co v nich chybi, ukaze se anglicky.
 library;
 
-/// true = anglictina, false = cestina.
-bool langEn = false;
+import 'l10n/de.dart';
+import 'l10n/es.dart';
+import 'l10n/fr.dart';
+import 'l10n/it.dart';
+import 'l10n/pl.dart';
+import 'l10n/sk.dart';
+
+/// Jazyky v nabidce: kod, zkratka, jmeno.
+const List<(String, String, String)> kLangs = [
+  ('en', 'EN', 'English'),
+  ('cs', 'CZ', 'Čeština'),
+  ('sk', 'SK', 'Slovenčina'),
+  ('de', 'DE', 'Deutsch'),
+  ('pl', 'PL', 'Polski'),
+  ('es', 'ES', 'Español'),
+  ('fr', 'FR', 'Français'),
+  ('it', 'IT', 'Italiano'),
+];
+
+const Map<String, Map<String, String>> kTables = {
+  'sk': kSlovak,
+  'de': kGerman,
+  'pl': kPolish,
+  'es': kSpanish,
+  'fr': kFrench,
+  'it': kItalian,
+};
+
+/// Kod zvoleneho jazyka.
+String lang = 'cs';
+bool get langEn => lang == 'en';
 
 /// Prelozi text. {0}, {1} se nahradi hodnotami z [args].
 /// Neznamy text (jmena, vlastni presety, cisla) se vrati beze zmeny.
@@ -16,8 +46,8 @@ String tr(String s, [List<Object?> args = const []]) {
 
 String _lookup(String s) {
   if (s.startsWith('Exception: ')) return _lookup(s.substring(11));
-  if (!langEn) return s;
-  final e = kEnglish[s];
+  if (lang == 'cs') return s;
+  final e = kTables[lang]?[s] ?? kEnglish[s];
   if (e != null) return e;
   if (s.contains(' · ')) return s.split(' · ').map(_lookup).join(' · ');
   return s;
@@ -27,9 +57,20 @@ String _lookup(String s) {
 String decimals(String s) => langEn ? s : s.replaceAll('.', ',');
 
 /// 1 klip, 2 klipy, 5 klipu.
-String clipCount(int n) => langEn
-    ? '$n ${n == 1 ? 'clip' : 'clips'}'
-    : '$n ${n == 1 ? 'klip' : (n >= 2 && n < 5 ? 'klipy' : 'klipů')}';
+String clipCount(int n) {
+  final few = n >= 2 && n < 5;
+  final w = switch (lang) {
+    'en' => n == 1 ? 'clip' : 'clips',
+    'sk' => n == 1 ? 'klip' : (few ? 'klipy' : 'klipov'),
+    'de' => n == 1 ? 'Clip' : 'Clips',
+    'pl' => n == 1 ? 'klip' : (n % 10 >= 2 && n % 10 < 5 && (n < 12 || n > 14) ? 'klipy' : 'klipów'),
+    'es' => n == 1 ? 'clip' : 'clips',
+    'fr' => n < 2 ? 'clip' : 'clips',
+    'it' => 'clip',
+    _ => n == 1 ? 'klip' : (few ? 'klipy' : 'klipů'),
+  };
+  return '$n $w';
+}
 
 const Map<String, String> kEnglish = {
   "Světlá místa se rozzáří do okolí. Práh určuje, od jakého jasu záře začíná.": "Bright areas glow into their surroundings. Threshold sets how bright a spot must be to glow.",
@@ -765,7 +806,6 @@ const Map<String, String> kEnglish = {
   "Otevřít výsledek v {0}": "Open result in {0}",
   "Smazat…": "Delete…",
   "nebo sem soubor přetáhni": "or drag a file here",
-  "Podržením položku smažeš.": "Hold an item to delete it.",
   "Klikni do obrázku a vyber barvu": "Click the picture to pick a colour",
   "Rozdělit tady": "Split Here",
   "Celý střih na šířku": "Fit whole cut",
@@ -874,7 +914,6 @@ const Map<String, String> kEnglish = {
   "Hledáček": "Viewfinder",
   "Ostrost, expozice a barvy jsou zamčené": "Focus, exposure and colours are locked",
   "Ostrost, expozice a barvy se zase řídí samy": "Focus, exposure and colours are automatic again",
-  "Bodů může být nejvýš 12": "You can have up to 12 points",
   "Blesk vypnutý": "Flash off",
   "Blesk automaticky": "Flash auto",
   "Blesk zapnutý": "Flash on",
@@ -892,7 +931,6 @@ const Map<String, String> kEnglish = {
   "Průhlednost": "Opacity",
   "Vyber fotku, třeba roh střechy. Zůstane průhledně v obraze a další fotku podle ní přesně srovnáš.": "Pick a photo, say the corner of a roof. It stays see-through in the picture so you can line up the next shot exactly.",
   "Rozdíl": "Difference",
-  "Vždy poslední fotka": "Always the last photo",
   "Klepnutím do obrazu přidáš bod, tahem ho posuneš. Body zůstanou i pro další fotku.": "Tap the picture to add a point, drag to move it. Points stay for the next photo.",
   "Smazat bod": "Delete point",
   "Smazat všechny": "Delete all",
@@ -922,6 +960,65 @@ const Map<String, String> kEnglish = {
   "Smazat kuličku": "Delete dot",
   "Kuliček může být nejvýš {0}": "You can have up to {0} dots",
   "Klepáním přidáváš kuličky, tahem prstu obtáhneš celý tvar. Každá barva je vlastní obrys.": "Tap to add dots, drag your finger to trace a whole shape. Each colour is its own outline.",
-  "Dosah spojení": "Link reach",
   "Ostrost je zamčená. Sluníčko přetáhni tam, odkud se má měřit jas.": "Focus is locked. Drag the sun to where brightness should be measured.",
+  "Rozbalit": "Expand",
+  "Sbalit": "Collapse",
+  "Připnout zpátky doprava": "Dock back to the right",
+  "Odepnout do okna, které jde posouvat": "Detach into a movable window",
+  "Kopírovat všechny úpravy": "Copy all edits",
+  "Vložit zkopírované úpravy": "Paste copied edits",
+  "Vybrat": "Select",
+  "Odepnout": "Unpin",
+  "Připnout nahoru": "Pin to top",
+  "Vybrat více": "Select more",
+  "Smazat vybrané z historie? Počet: {0}": "Delete the selected items from history? Count: {0}",
+  "Připnout jde nejvýš {0} fotek": "You can pin up to {0} photos",
+  "VYBRÁNO": "SELECTED",
+  "Připnout": "Pin",
+  "Podržením fotku připneš, vybereš nebo smažeš.": "Hold a photo to pin, select or delete it.",
+  "Úpravy jsou zkopírované. Otevři další fotku a dej Vložit.": "Edits copied. Open another photo and choose Paste.",
+  "Úpravy jsou vložené": "Edits pasted",
+  "Kopírovat vše": "Copy all",
+  "Vložit": "Paste",
+  "Vrátit úhel na nulu": "Reset the angle",
+  "Vyrovnávací mřížka": "Alignment grid",
+  "Obraz jako vytištěný na pauzovacím papíře: inkoust se rozpíjí do vláken a hromadí se na hranách.": "The picture as if printed on tracing paper: ink bleeds into the fibres and pools at the edges.",
+  "Rámečky, čísla a spojnice kolem výrazných míst, jako když obraz sleduje počítač. Ve videu běží s obrazem.": "Boxes, numbers and lines around striking spots, as if a computer were tracking the picture. In video they move with it.",
+  "Pauzovací papír": "Trace paper",
+  "Sledování": "Tracking",
+  "Rozpití": "Bleed",
+  "Skvrny": "Blotches",
+  "Co sledovat": "What to track",
+  "Tvar": "Shape",
+  "Spojnice": "Lines",
+  "Čísla": "Numbers",
+  "Negativ uvnitř": "Negative inside",
+  "Černý inkoust": "Black ink",
+  "Barevný": "Colour",
+  "Modrý inkoust": "Blue ink",
+  "Červený inkoust": "Red ink",
+  "Světlá místa": "Bright spots",
+  "Tmavá místa": "Dark spots",
+  "Detaily": "Details",
+  "Rohy": "Corners",
+  "Použité efekty ({0})": "Applied effects ({0})",
+  "Ukázat názvy": "Show names",
+  "Ukázat jen ikony": "Show icons only",
+  "Vypnout": "Turn off",
+  "Zapnout": "Turn on",
+  "Intenzita": "Intensity",
+  "Intenzita stylu": "Style intensity",
+  "Hrany": "Edges",
+  "Vynulovat": "Reset",
+  "Náhled overlay": "Overlay preview",
+  "Vyfotit a použít jako další overlay": "Take a photo and use it as the next overlay",
+  "Zaměřovač": "Crosshair",
+  "Kříž": "Cross",
+  "Kruh": "Circle",
+  "Čtverec": "Square",
+  "Trojúhelník": "Triangle",
+  "Kosočtverec": "Diamond",
+  "Body": "Points",
+  "Dosah": "Reach",
+  "Bodů může být nejvýš {0}": "You can have up to {0} points",
 };

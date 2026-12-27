@@ -189,3 +189,51 @@ void paintMaskWH(Uint8List m, int w, int h, double x, double y, double radius, {
     }
   }
 }
+
+/// Obrys masky jako uzavrene cary, body 0..1. Vstup je [renderMaskShape], hodnota v cervenem kanalu.
+List<Float32List> maskOutline(Frame f) {
+  final w = f.w, h = f.h;
+  bool on(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && f.rgba[(y * w + x) * 4] > 127;
+  final n = w + 1;
+  final next = <int, List<int>>{}; // hrany kolem vyplnenych bodu po smeru hodin
+  void edge(int x0, int y0, int x1, int y1) => next.putIfAbsent(y0 * n + x0, () => []).add(y1 * n + x1);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      if (!on(x, y)) continue;
+      if (!on(x, y - 1)) edge(x, y, x + 1, y);
+      if (!on(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
+      if (!on(x, y + 1)) edge(x + 1, y + 1, x, y + 1);
+      if (!on(x - 1, y)) edge(x, y + 1, x, y);
+    }
+  }
+  final loops = <Float32List>[];
+  while (next.isNotEmpty) {
+    final start = next.keys.first;
+    final pts = <int>[start];
+    var at = start;
+    while (true) {
+      final l = next[at];
+      if (l == null) break;
+      final to = l.removeLast();
+      if (l.isEmpty) next.remove(at);
+      if (to == start) break;
+      // rovne useky jen krajnimi body
+      if (pts.length > 1 && to - at == at - pts[pts.length - 2]) {
+        pts[pts.length - 1] = to;
+      } else {
+        pts.add(to);
+      }
+      at = to;
+    }
+    if (pts.length < 4) continue;
+    final out = Float32List(pts.length * 2);
+    for (var i = 0; i < pts.length; i++) {
+      out[i * 2] = (pts[i] % n) / w;
+      out[i * 2 + 1] = (pts[i] ~/ n) / h;
+    }
+    loops.add(out);
+  }
+  // vyber podle barvy muze byt rozdrobeny: staci nejvetsi kusy
+  loops.sort((a, b) => b.length.compareTo(a.length));
+  return loops.take(80).toList();
+}

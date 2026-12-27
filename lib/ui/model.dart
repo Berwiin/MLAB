@@ -18,6 +18,7 @@ import '../engine/grade.dart';
 import '../engine/frame.dart';
 import '../engine/fx.dart';
 import '../engine/looks.dart';
+import '../engine/mask.dart';
 import '../engine/palettes.dart';
 import '../engine/pipeline.dart';
 import '../engine/timeline.dart';
@@ -36,6 +37,21 @@ class _ExtractJob {
 List<int> _extractJob(_ExtractJob j) {
   final small = resizeBox(j.f, 48, clampInt((48 * j.f.h / j.f.w).round(), 1, 4096));
   return extractPalette(small.rgba, j.count);
+}
+
+/// Odkaz na masku: druh ('fx' nebo 'layer') a poradi.
+typedef MaskRef = (String, int);
+
+List<Float32List> _outlineJob((RenderJob?, Mask, int, int) j) {
+  final (job, mask, w, h) = j;
+  if (job != null) return maskOutline(renderMaskShape(job, mask));
+  // malovana maska nepotrebuje fotku
+  final f = Frame.blank(w, h);
+  final a = maskAlpha(mask, f);
+  for (var i = 0; i < a.length; i++) {
+    f.rgba[i * 4] = clamp255(a[i] * 255);
+  }
+  return maskOutline(f);
 }
 
 class HistoryItem {
@@ -116,6 +132,8 @@ class EditorModel extends ChangeNotifier {
   bool showHoldHint = false;
   int styleView = 0; // 0 = celkovy styl, 1 = masky
   List<HistoryItem> history = [];
+  static const maxPins = 6;
+  List<String> pins = []; // pripnute polozky historie, drzi se nahore
   String? _currentId;
 
   int _token = 0;
@@ -143,7 +161,9 @@ class EditorModel extends ChangeNotifier {
     await _loadLastEdits();
     await _loadFavs();
     await _loadPresets();
+    await _loadPins();
     await _loadHistory();
+    await _loadCopied();
   }
 
   // ----- zdroj -----
@@ -1478,6 +1498,55 @@ class EditorModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ----- kde plati maska: bezici carky v obrazku -----
+
+  /// Masky, ktere se prave ukazuji.
+  final maskHints = ValueNotifier<List<MaskRef>>(const []);
+  final _outlines = <String, Future<List<Float32List>>>{};
+
+  List<MaskRef> showMaskHint(List<MaskRef> refs) => maskHints.value = List.of(refs);
+
+  void clearMaskHint(List<MaskRef> mine) {
+    if (!_gone && identical(maskHints.value, mine)) maskHints.value = const [];
+  }
+
+  Future<(String, List<Float32List>)?> maskLoops(MaskRef r) async {
+    final s = _src;
+    final (kind, i) = r;
+    if (s == null || previewW == 0 || i >= (kind == 'fx' ? p.fx.length : p.layers.length)) return null;
+    final mask = (kind == 'fx' ? p.fx[i].mask : p.layers[i].mask).copy();
+    if (!mask.active) return null;
+    final photo = mask.useColor || mask.subject != 0;
+    final sig = [
+      jsonEncode(mask.toJson()),
+      previewH / previewW,
+      if (photo) ...[p.rot, p.flipH, p.flipV, p.aspect, p.zoom, p.panX, p.panY, p.straighten, identityHashCode(s), identityHashCode(subjectMask)],
+    ].join('|');
+    if (_outlines.length > 24) _outlines.clear();
+    final job = _outlines[sig] ??= compute(_outlineJob,
+        (photo ? RenderJob(s.rgba, s.w, s.h, p.clone(), 200, extras: extras) : null, mask, 200, max(1, 200 * previewH ~/ previewW)));
+    try {
+      return (sig, await job);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ----- vyrovnani pri orezu -----
+
+  final cropOpen = ValueNotifier<bool>(false);
+  final cropGrid = ValueNotifier<int>(3);
+
+  // ----- seznam pouzitych efektu: nazvy, nebo jen ikony -----
+
+  bool fxIcons = false;
+
+  void setFxIcons(bool v) {
+    fxIcons = v;
+    _savePrefs();
+    notifyListeners();
+  }
+
   void setStyleView(int v) {
     styleView = v;
     notifyListeners();
@@ -1492,7 +1561,7 @@ class EditorModel extends ChangeNotifier {
   Future<void> _savePrefs() async {
     try {
       await (await _file('dithr_prefs.json'))
-          .writeAsString(jsonEncode({'hideHoldHint': hideHoldHint, 'grainDark': grainDark}));
+          .writeAsString(jsonEncode({'hideHoldHint': hideHoldHint, 'grainDark': grainDark, 'fxIcons': fxIcons}));
     } catch (_) {}
   }
 
@@ -1503,6 +1572,7 @@ class EditorModel extends ChangeNotifier {
       final j = jsonDecode(await f.readAsString()) as Map;
       hideHoldHint = (j['hideHoldHint'] as bool?) ?? false;
       grainDark = (j['grainDark'] as bool?) ?? false;
+      fxIcons = (j['fxIcons'] as bool?) ?? false;
     } catch (_) {}
   }
 
@@ -1686,7 +1756,7 @@ class EditorModel extends ChangeNotifier {
         .cast<Directory>()
         .toList();
     dirs.sort((a, b) => b.path.compareTo(a.path));
-    for (final old in dirs.skip(80)) {
+    for (final old in dirs.where((d) => !pins.contains(_baseName(d))).skip(80)) {
       try {
         await old.delete(recursive: true);
       } catch (_) {}
@@ -1722,6 +1792,111 @@ class EditorModel extends ChangeNotifier {
         ));
       }
       history = items;
+      _sortPins();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  bool isPinned(HistoryItem it) => pins.contains(it.id);
+
+  /// Pripnute nahore v poradi pripnuti, ostatni od nejnovejsi.
+  void _sortPins() {
+    int rank(HistoryItem h) {
+      final i = pins.indexOf(h.id);
+      return i < 0 ? maxPins : i;
+    }
+
+    history.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : b.id.compareTo(a.id);
+    });
+  }
+
+  /// Pripne nebo odepne. Vrati false, kdyz uz je pripnutych [maxPins].
+  bool setPinned(Iterable<HistoryItem> items, bool on) {
+    var ok = true;
+    for (final it in items) {
+      if (!on) {
+        pins.remove(it.id);
+      } else if (!pins.contains(it.id)) {
+        if (pins.length >= maxPins) {
+          ok = false;
+          break;
+        }
+        pins.add(it.id);
+      }
+    }
+    _sortPins();
+    notifyListeners();
+    _savePins();
+    return ok;
+  }
+
+  Future<void> _savePins() async {
+    try {
+      await (await _file('mlab_pins.json')).writeAsString(jsonEncode(pins));
+    } catch (_) {}
+  }
+
+  Future<void> _loadPins() async {
+    try {
+      final f = await _file('mlab_pins.json');
+      if (await f.exists()) pins = [for (final e in jsonDecode(await f.readAsString()) as List) '$e'].take(maxPins).toList();
+    } catch (_) {}
+  }
+
+  // ----- kopirovani vsech uprav do dalsi fotky -----
+
+  Params? _copied;
+  bool get hasCopied => _copied != null;
+
+  /// Zapamatuje si vsechny upravy vcetne textu, ikon a masek. Vyrez a strih zustavaji u fotky.
+  Future<void> copyEdits() async {
+    final q = p.clone()..clips = [];
+    // obrazek a vyrizly objekt patri k jedne fotce, jinde by nemely co ukazat
+    q.scene = [for (final l in q.scene) if (l.type == 1 || l.type == 3) l];
+    _copied = q;
+    notifyListeners();
+    try {
+      await (await _file('mlab_copied.json')).writeAsString(jsonEncode(q.toJson()));
+    } catch (_) {}
+  }
+
+  /// Vlozi zkopirovane upravy na otevrenou fotku nebo video. Jde to i v jinem nastroji.
+  bool pasteEdits() {
+    final c = _copied;
+    if (c == null) return false;
+    final q = c.clone();
+    final scene = [for (final l in q.scene) SceneLayer.fromJson(l.toJson()..['id'] = '${newLayerId()}${q.scene.indexOf(l)}')];
+    if (q.tool != p.tool) {
+      // jiny nastroj ma jine filtry a palety: prenesou se efekty, barvy a vrstvy
+      final n = p.clone()
+        ..fx = q.fx
+        ..brightness = q.brightness
+        ..contrast = q.contrast
+        ..exposure = q.exposure
+        ..shadows = q.shadows
+        ..highlights = q.highlights
+        ..saturation = q.saturation
+        ..vibrance = q.vibrance
+        ..temp = q.temp
+        ..tint = q.tint
+        ..gamma = q.gamma
+        ..curves = q.curves
+        ..hsl = q.hsl;
+      setParams(n..scene = [...p.scene, ...scene]);
+    } else {
+      final keep = p.scene;
+      setParams(withGeometry(q)..scene = [...keep, ...scene]);
+    }
+    return true;
+  }
+
+  Future<void> _loadCopied() async {
+    try {
+      final f = await _file('mlab_copied.json');
+      if (!await f.exists()) return;
+      _copied = Params.fromJson(Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map));
       notifyListeners();
     } catch (_) {}
   }
@@ -1767,12 +1942,18 @@ class EditorModel extends ChangeNotifier {
     await loadImage(bytes);
   }
 
-  Future<void> deleteHistory(HistoryItem it) async {
-    try {
-      await (await _historyDir(it.id)).delete(recursive: true);
-    } catch (_) {}
-    history.remove(it);
+  Future<void> deleteHistory(HistoryItem it) => deleteMany([it]);
+
+  Future<void> deleteMany(List<HistoryItem> items) async {
+    for (final it in items) {
+      try {
+        await (await _historyDir(it.id)).delete(recursive: true);
+      } catch (_) {}
+      history.remove(it);
+      pins.remove(it.id);
+    }
     notifyListeners();
+    await _savePins();
   }
 
   Future<void> _loadPresets() async {
@@ -1846,6 +2027,9 @@ class EditorModel extends ChangeNotifier {
     previewImage?.dispose();
     previewImage = null;
     loopTick.dispose();
+    maskHints.dispose();
+    cropOpen.dispose();
+    cropGrid.dispose();
     super.dispose();
   }
 }

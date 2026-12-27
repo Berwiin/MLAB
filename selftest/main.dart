@@ -201,9 +201,9 @@ Future<void> _run() async {
   final m = EditorModel();
 
   await step('domovska obrazovka', () async {
-    await Lang.set(false);
+    await Lang.set('cs');
     await shot('01_home');
-    await Lang.set(true);
+    await Lang.set('en');
     await shot('02_home_en');
     final s = MediaQuery.of(_nav.currentContext!).size;
     return 'okno ${s.width.round()}x${s.height.round()}, dokumenty ${(await getApplicationDocumentsDirectory()).path}';
@@ -374,9 +374,9 @@ Future<void> _run() async {
     check((m.seqLengthMs - 6000).abs() < 120, 'delka ${m.seqLengthMs}');
     check(m.filmFrames.isNotEmpty, 'nahledy klipu chybi');
     await shot('20_video_strih');
-    await Lang.set(false);
+    await Lang.set('cs');
     await shot('20_video_strih_cz');
-    await Lang.set(true);
+    await Lang.set('en');
     return '${m.clips.length} klipy, ${m.seqLengthMs} ms, ${m.filmFrames.length} nahledu';
   });
   await step('prehravani strihu', () async {
@@ -569,7 +569,7 @@ Future<void> _run() async {
     c.edit(() {
       c.panel = 2;
       c.setup.grid = 5;
-      c.setup.points = [const Offset(0.3, 0.3), const Offset(0.7, 0.62)];
+      c.setup.points = const [Dot(Offset(0.3, 0.3), 5), Dot(Offset(0.7, 0.62), 5, shape: 4)];
     });
     await _wait(800);
     await shot('31_fotak_overlay');

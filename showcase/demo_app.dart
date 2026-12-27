@@ -243,7 +243,7 @@ Future<void> _run() async {
   outDir = Directory('${(await getApplicationSupportDirectory()).path}/selftest');
   if (await outDir.exists()) await outDir.delete(recursive: true);
   await outDir.create(recursive: true);
-  await Lang.set(true);
+  await Lang.set('en');
   deskOverride = true;
   await wait(1200);
   final m = EditorModel();

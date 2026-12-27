@@ -39,4 +39,7 @@ python3 -m venv .dmgenv
 .dmgenv/bin/dmgbuild -s ci/dmg/settings.py -D app="$APP" "MLAB" MLAB-macOS.dmg
 rm -rf .dmgenv
 hdiutil verify -quiet MLAB-macOS.dmg
-echo "Hotovo: MLAB-macOS.dmg ($APP)"
+# prenosna verze: jen samotna aplikace, spusti se odkudkoliv, treba z flashky
+rm -f MLAB-macOS-portable.zip
+ditto -c -k --keepParent "$APP" MLAB-macOS-portable.zip
+echo "Hotovo: MLAB-macOS.dmg a MLAB-macOS-portable.zip ($APP)"

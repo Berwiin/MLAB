@@ -16,6 +16,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine/frame.dart';
 import '../engine/fx.dart';
+import '../engine/fx_util.dart';
 import '../engine/looks.dart';
 import '../engine/palettes.dart';
 import '../engine/pipeline.dart';
@@ -34,7 +35,7 @@ part 'camera_panels.dart';
 const List<String> kCameraFx = [
   'lens', 'kaleido', 'mirror', 'mosaic', 'neon', 'sketch', 'thermal', 'acid', 'anaglyph', 'vhs', 'signal',
   'crt', 'scan', 'static', 'interlace', 'glow', 'halation', 'bloom', 'leak', 'fgrain', 'dust', 'border', 'overscan',
-  'date', 'vignette', 'chroma', 'prism', 'splittone', 'poster', 'ascii', 'lcd', 'outline', 'blocks', 'slices',
+  'trace', 'track', 'date', 'vignette', 'chroma', 'prism', 'splittone', 'poster', 'ascii', 'lcd', 'outline', 'blocks', 'slices',
   'wave', 'tearing', 'chshift', 'datamosh', 'stretch', 'bitcrush', 'zoomblur', 'mag',
 ];
 
@@ -65,15 +66,22 @@ FxItem cameraFx(String id) {
 class CameraSetup {
   int tool = -1; // -1 bez vzhledu, jinak nastroj MLAB
   int look = 0; // filtr, u DITHR paleta
+  double lookAmount = 1; // intenzita vzhledu
   List<FxItem?> fx = [null, null, null];
   int grid = 1;
   int gridTurn = 0;
   bool level = false;
   bool histogram = false;
-  List<Offset> points = [];
+  List<Dot> points = [];
+  int pointShape = 0;
+  int pointColor = 5;
+  double pointSize = 1;
+  bool pointLink = false;
+  double pointReach = 0.4;
   bool dotMode = false; // zalozka Body: false krize, true kulicky
   List<Dot> dots = [];
   int dotColor = 0;
+  double dotSize = 1;
   bool dotLink = false;
   double dotReach = 0.25; // nejdelsi spojeni, podil sirky hledacku
   bool ghostMove = true; // prstem jde s prekryvem hybat
@@ -83,7 +91,10 @@ class CameraSetup {
   int ghostRot = 0; // rucni otoceni po ctvrtkach
   double ghostOpacity = 0.5;
   bool ghostDiff = false;
-  bool ghostFollow = false; // kazda nova fotka se stane prekryvem
+  double ghostContrast = 0;
+  double ghostLight = 0;
+  double ghostEdges = 0;
+  bool ghostPip = true; // maly nahled prekryvu v rohu
   int flash = 0;
   int timer = 0;
   bool original = false; // ulozit i fotku bez efektu
@@ -95,6 +106,7 @@ class CameraSetup {
     final p = Params(tool: t, pixelSize: t == 0 ? 3 : 1);
     if (tool == 0) p.palette = clampInt(look, 0, kPalettes.length - 1);
     if (tool > 0) p.look = clampInt(look, 0, looksFor(tool).length - 1);
+    p.lookAmount = lookAmount;
     p.fx = [for (final e in fx) if (e != null) e.copy()];
     return p;
   }
@@ -102,14 +114,21 @@ class CameraSetup {
   Map<String, dynamic> toJson() => {
         'tool': tool,
         'look': look,
+        'lookAmount': lookAmount,
         'fx': [for (final e in fx) e?.toJson()],
         'grid': grid,
         'gridTurn': gridTurn,
         'level': level,
         'histogram': histogram,
-        'points': [for (final o in points) [o.dx, o.dy]],
+        'points': [for (final d in points) d.toJson()],
+        'pointShape': pointShape,
+        'pointColor': pointColor,
+        'pointSize': pointSize,
+        'pointLink': pointLink,
+        'pointReach': pointReach,
+        'dotSize': dotSize,
         'dotMode': dotMode,
-        'dots': [for (final d in dots) [d.at.dx, d.at.dy, d.color]],
+        'dots': [for (final d in dots) d.toJson()],
         'dotColor': dotColor,
         'dotLink': dotLink,
         'dotReach': dotReach,
@@ -121,7 +140,10 @@ class CameraSetup {
         'ghostRot': ghostRot,
         'ghostOpacity': ghostOpacity,
         'ghostDiff': ghostDiff,
-        'ghostFollow': ghostFollow,
+        'ghostContrast': ghostContrast,
+        'ghostLight': ghostLight,
+        'ghostEdges': ghostEdges,
+        'ghostPip': ghostPip,
         'flash': flash,
         'timer': timer,
         'original': original,
@@ -140,13 +162,22 @@ class CameraSetup {
     gridTurn = i('gridTurn', 0);
     level = j['level'] == true;
     histogram = j['histogram'] == true;
-    points = [for (final o in j['points'] as List? ?? const []) Offset((o[0] as num).toDouble(), (o[1] as num).toDouble())];
+    points = [for (final o in j['points'] as List? ?? const []) Dot.fromJson(o as List, color: 5)];
     double x(String k, double d) => (j[k] as num?)?.toDouble() ?? d;
     dotMode = j['dotMode'] == true;
-    dots = [
-      for (final o in j['dots'] as List? ?? const [])
-        Dot(Offset((o[0] as num).toDouble(), (o[1] as num).toDouble()), clampInt((o[2] as num).toInt(), 0, kDotColors.length - 1))
-    ];
+    dots = [for (final o in j['dots'] as List? ?? const []) Dot.fromJson(o as List)];
+    double r(String k, double d, double a, double b) => x(k, d).clamp(a, b).toDouble();
+    lookAmount = r('lookAmount', 1, 0, 1);
+    pointShape = clampInt(i('pointShape', 0), 0, kPointShapes.length - 1);
+    pointColor = clampInt(i('pointColor', 5), 0, kDotColors.length - 1);
+    pointSize = r('pointSize', 1, 0.5, 3);
+    pointLink = j['pointLink'] == true;
+    pointReach = r('pointReach', 0.4, 0.04, 1.4);
+    dotSize = r('dotSize', 1, 0.5, 3);
+    ghostContrast = r('ghostContrast', 0, -1, 1);
+    ghostLight = r('ghostLight', 0, -1, 1);
+    ghostEdges = r('ghostEdges', 0, 0, 1);
+    ghostPip = j['ghostPip'] != false;
     dotColor = clampInt(i('dotColor', 0), 0, kDotColors.length - 1);
     dotLink = j['dotLink'] == true;
     dotReach = x('dotReach', 0.25);
@@ -157,7 +188,6 @@ class CameraSetup {
     ghostRot = i('ghostRot', 0);
     ghostOpacity = ((j['ghostOpacity'] as num?) ?? 0.5).toDouble().clamp(0.0, 1.0).toDouble();
     ghostDiff = j['ghostDiff'] == true;
-    ghostFollow = j['ghostFollow'] == true;
     flash = clampInt(i('flash', 0), 0, 2);
     timer = i('timer', 0);
     original = j['original'] == true;
@@ -228,6 +258,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool evOpen = false;
   int panel = 0; // 0 vzhled, 1 efekty, 2 prekryv, 3 body, 4 mrizka, -1 zavreno
   int slot = 0; // upravovany efekt
+  int ghostTune = 0; // co ridi posuvnik prekryvu
   bool auto = false; // efekt se meni sam
   int countdown = 0;
   bool shooting = false;
@@ -272,6 +303,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     _pool?.close();
     view.live?.dispose();
     view.ghost?.dispose();
+    view.ghostLines?.dispose();
     _tick.dispose();
     if (isMobile) {
       SystemChrome.setPreferredOrientations([]);
@@ -335,6 +367,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       ..grid = setup.grid
       ..gridTurn = setup.gridTurn
       ..points = setup.points
+      ..pointLinks = setup.pointLink ? linkDots(setup.points, setup.pointReach) : const []
+      ..ghostContrast = setup.ghostContrast
+      ..ghostLight = setup.ghostLight
+      ..ghostEdges = setup.ghostEdges
       ..ghostOpacity = setup.ghostOpacity
       ..ghostDiff = setup.ghostDiff
       ..level = setup.level
@@ -629,10 +665,20 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   Future<void> _loadGhost(Uint8List bytes) async {
     final f = await compute(decodeToFrame, DecodeJob(await ensureReadable(bytes), 1600));
     final im = await _image(f);
-    if (_gone) return im.dispose();
-    final old = view.ghost;
-    view.ghost = im;
-    old?.dispose();
+    final lines = await _image(await compute(outlineOf, f));
+    if (_gone) {
+      im.dispose();
+      return lines.dispose();
+    }
+    final old = view.ghost, oldLines = view.ghostLines;
+    setState(() {
+      view.ghost = im;
+      view.ghostLines = lines;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      old?.dispose();
+      oldLines?.dispose();
+    });
     _placeGhost();
     _tick.value++;
   }
@@ -678,10 +724,13 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   Future<void> clearGhost() async {
-    final old = view.ghost;
-    setState(() => view.ghost = null);
+    final old = view.ghost, oldLines = view.ghostLines;
+    setState(() => view.ghost = view.ghostLines = null);
     _tick.value++;
-    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      old?.dispose();
+      oldLines?.dispose();
+    });
     try {
       final f = await _file('camera_ghost.jpg');
       if (await f.exists()) await f.delete();
@@ -732,15 +781,19 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   // ----- foceni -----
 
-  void shutter() {
+  bool _multi = false; // fotka se hned stane dalsim prekryvem
+
+  /// Leva spoust jen fotka, prava fotku rovnou ulozi i jako prekryv pro dalsi zaber.
+  void shutter({bool multi = false}) {
     if (info == null || shooting) return;
     if (countdown > 0) {
       _countTimer?.cancel();
       setState(() => countdown = 0);
       return;
     }
+    _multi = multi;
     if (setup.timer == 0) {
-      shoot();
+      shoot(multi: multi);
       return;
     }
     setState(() => countdown = setup.timer);
@@ -749,12 +802,12 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       setState(() => countdown--);
       if (countdown <= 0) {
         t.cancel();
-        shoot();
+        shoot(multi: _multi);
       }
     });
   }
 
-  Future<void> shoot() async {
+  Future<void> shoot({bool multi = false}) async {
     if (shooting) return;
     setState(() {
       shooting = true;
@@ -778,7 +831,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         }
       }
       _work = _work.then((_) => _finish(s));
-      if (setup.ghostFollow) setGhost(await File(path).readAsBytes());
+      if (multi) await setGhost(await File(path).readAsBytes());
     } catch (e) {
       if (mounted) _say(tr(e.toString()));
     } finally {
@@ -824,7 +877,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     var best = -1;
     var d = 34.0;
     for (var i = 0; i < setup.points.length; i++) {
-      final k = (Offset(setup.points[i].dx * s.width, setup.points[i].dy * s.height) - o).distance;
+      final k = (Offset(setup.points[i].at.dx * s.width, setup.points[i].at.dy * s.height) - o).distance;
       if (k < d) {
         d = k;
         best = i;
@@ -856,13 +909,14 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool get canUndoDots => _undo.isNotEmpty;
 
   static const maxDots = 200;
+  static const maxPoints = 40;
 
   void addDot(Offset p, {bool snapshot = true}) {
     if (setup.dots.length >= maxDots) {
       _say(tr('Kuliček může být nejvýš {0}', [maxDots]));
       return;
     }
-    void add() => setup.dots = [...setup.dots, Dot(p, setup.dotColor)];
+    void add() => setup.dots = [...setup.dots, Dot(p, setup.dotColor, size: setup.dotSize)];
     snapshot ? _editDots(add) : edit(add);
   }
 
@@ -880,7 +934,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   void _moveDot(int i, Offset p) => setup.dots = [
-        for (var k = 0; k < setup.dots.length; k++) k == i ? Dot(p, setup.dots[k].color) : setup.dots[k],
+        for (var k = 0; k < setup.dots.length; k++) k == i ? setup.dots[k].copyWith(at: p) : setup.dots[k],
       ];
 
   void removeDot([int? i]) => _editDots(() {
@@ -905,13 +959,16 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     final hit = _pointAt(o, s);
     if (hit >= 0) {
       setState(() => view.selected = view.selected == hit ? -1 : hit);
-    } else if (setup.points.length < 12) {
+    } else if (setup.points.length < maxPoints) {
       edit(() {
-        setup.points = [...setup.points, p];
+        setup.points = [
+          ...setup.points,
+          Dot(p, setup.pointColor, shape: setup.pointShape, size: setup.pointSize)
+        ];
         view.selected = setup.points.length - 1;
       });
     } else {
-      _say(tr('Bodů může být nejvýš 12'));
+      _say(tr('Bodů může být nejvýš {0}', [maxPoints]));
     }
     _tick.value++;
   }
@@ -925,7 +982,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     }
     final i = view.selected;
     if (i < 0 || i >= setup.points.length) return;
-    edit(() => setup.points[i] = _clamp(setup.points[i] + Offset(dx, dy)));
+    edit(() => setup.points[i] = setup.points[i].copyWith(at: _clamp(setup.points[i].at + Offset(dx, dy))));
   }
 
   void removePoint([int? i]) => edit(() {
@@ -958,7 +1015,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     if (d.pointerCount == 1 && panel == 3) {
       final i = setup.dotMode ? _dotAt(o, s, 24) : _pointAt(o, s);
       if (i >= 0) {
-        final p = setup.dotMode ? setup.dots[i].at : setup.points[i];
+        final p = setup.dotMode ? setup.dots[i].at : setup.points[i].at;
         if (setup.dotMode) {
           _undo.add([...setup.dots]);
           view.dotSel = i;
@@ -1035,7 +1092,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       view.loupe = p;
       edit(() {
         if (setup.dotMode && view.dotSel >= 0) _moveDot(view.dotSel, p);
-        if (!setup.dotMode && view.selected >= 0) setup.points[view.selected] = p;
+        if (!setup.dotMode && view.selected >= 0) setup.points[view.selected] = setup.points[view.selected].copyWith(at: p);
       });
     } else {
       _drag += d.focalPointDelta.dx;
@@ -1080,7 +1137,8 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       body: SafeArea(
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth > c.maxHeight;
-          final controls = [_tabs(), if (panel >= 0) SizedBox(height: 132, child: _panel())];
+          _ph = wide || c.maxHeight >= 740 ? 170 : 138;
+          final controls = [_tabs(), if (panel >= 0) SizedBox(height: _ph, child: _panel())];
           if (wide) {
             return Row(children: [
               Expanded(child: _finder()),
@@ -1208,10 +1266,42 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   ),
                 ),
               Positioned(left: 0, right: 0, bottom: 8, child: evOpen ? _evRow() : _zoomRow()),
+              // maly nahled prekryvu vedle zoomu, v uzkem hledacku nad nim
+              if (view.ghost != null)
+                Positioned(right: 8, bottom: evOpen ? 54 : (s.width >= 340 ? 8 : 48), child: _pip()),
             ]),
           );
         }),
       ),
+    );
+  }
+
+  double _ph = 138; // vyska panelu
+
+  Widget _pip() {
+    final g = view.ghost!;
+    final on = setup.ghostPip;
+    final eye = GestureDetector(
+      key: const ValueKey('pip'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => edit(() => setup.ghostPip = !on),
+      child: Container(
+        width: 30,
+        height: 30,
+        color: Colors.black54,
+        child: Icon(on ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+            size: 17, color: on ? kAccent : Colors.white, semanticLabel: tr('Náhled overlay')),
+      ),
+    );
+    if (!on) return eye;
+    return Container(
+      width: 72,
+      height: 96,
+      decoration: BoxDecoration(color: Colors.black, border: Border.all(color: Colors.white, width: 1.2)),
+      child: Stack(fit: StackFit.expand, children: [
+        RotatedBox(quarterTurns: view.ghostTurn, child: RawImage(image: g, fit: BoxFit.contain, filterQuality: FilterQuality.medium)),
+        Align(alignment: Alignment.topRight, child: eye),
+      ]),
     );
   }
 
@@ -1265,6 +1355,20 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         ]),
       );
 
+  Widget _shutterButton(String key, String label, bool multi, Widget glyph) => Semantics(
+        button: true,
+        label: tr(label),
+        child: GestureDetector(
+          key: ValueKey(key),
+          onTap: () => shutter(multi: multi),
+          child: AnimatedScale(
+            scale: shooting && _multi == multi ? 0.9 : 1,
+            duration: const Duration(milliseconds: 90),
+            child: Stack(alignment: Alignment.center, children: [ShutterIcon(size: 72, dim: info == null), glyph]),
+          ),
+        ),
+      );
+
   Widget _bottom() {
     final last = shots.isEmpty ? null : shots.last;
     final waiting = shots.where((s) => s.busy).length;
@@ -1295,19 +1399,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
             ),
           ),
         ),
-        Semantics(
-          button: true,
-          label: tr('Vyfotit'),
-          child: GestureDetector(
-            key: const ValueKey('shutter'),
-            onTap: shutter,
-            child: AnimatedScale(
-              scale: shooting ? 0.9 : 1,
-              duration: const Duration(milliseconds: 90),
-              child: ShutterIcon(size: 74, dim: info == null),
-            ),
-          ),
-        ),
+        _shutterButton('shutter', 'Vyfotit', false,
+            const Text('1', style: TextStyle(color: Colors.black, fontSize: 25, fontWeight: FontWeight.w900, height: 1))),
+        _shutterButton('shutter_multi', 'Vyfotit a použít jako další overlay', true,
+            const Icon(Icons.filter_none_rounded, color: Colors.black, size: 23)),
         // pocet fotek z tohoto foceni, u hyperlapse se podle nej pocita delka
         SizedBox(
           width: 54,
@@ -1319,6 +1414,27 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       ]),
     );
   }
+}
+
+/// Obrysy fotky: bila s pruhlednosti podle sily hrany, barvu dostane az pri kresleni.
+Frame outlineOf(Frame f) {
+  final w = f.w, h = f.h;
+  final s = boxBlur(f.rgba, w, h, 1);
+  final l = Uint8List(w * h);
+  for (var i = 0; i < l.length; i++) {
+    l[i] = (s[i * 4] * 77 + s[i * 4 + 1] * 150 + s[i * 4 + 2] * 29) >> 8;
+  }
+  final out = Frame.blank(w, h);
+  for (var y = 1; y < h - 1; y++) {
+    for (var x = 1; x < w - 1; x++) {
+      final i = y * w + x;
+      final gx = l[i - w + 1] + 2 * l[i + 1] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - 1] - l[i + w - 1];
+      final gy = l[i + w - 1] + 2 * l[i + w] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - w] - l[i - w + 1];
+      final v = clampInt((gx.abs() + gy.abs() - 60) * 2, 0, 255);
+      out.rgba.fillRange(i * 4, i * 4 + 4, v);
+    }
+  }
+  return out;
 }
 
 /// Histogram jasu, 64 sloupcu.

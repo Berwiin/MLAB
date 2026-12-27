@@ -74,6 +74,7 @@ jobs:
           path: |
             MLAB.ipa
             MLAB-macOS.dmg
+            MLAB-macOS-portable.zip
 
   windows:
     needs: test
@@ -91,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MLAB-Windows
-          path: MLAB-Windows.zip
+          path: MLAB.exe
 
   # vydani po tagu v*, nebo po rucnim spusteni (tag v<verze z pubspec.yaml> vytvori samo)
   release:
@@ -119,14 +120,15 @@ jobs:
           files: dist/*
           make_latest: true
           body: |
-            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. Česky i anglicky / in Czech and English.
+            MLAB: DITHR, GRAIN, INFRA a FILM v jedné aplikaci. 8 jazyků / 8 languages.
 
             | Soubor / File | Systém / System |
             | --- | --- |
             | MLAB.ipa | iPhone, iPad, iOS 15+ (SideStore, FlareStore) |
             | MLAB.apk | Android 7+ |
             | MLAB-macOS.dmg | macOS 13+ (přetáhni do Aplikací / drag to Applications) |
-            | MLAB-Windows.zip | Windows 10, 11 |
+            | MLAB-macOS-portable.zip | macOS 13+, jen aplikace, spustíš ji odkudkoliv / just the app, runs from anywhere |
+            | MLAB.exe | Windows 10, 11, jeden soubor bez instalace / one file, no installation |
 
             Číslování začíná znovu od 1.0.0, předchozí verze byly 9.x. / Version numbers start again at 1.0.0, earlier builds were 9.x.
 

@@ -113,7 +113,8 @@ All four labs also have layers (cut out subject, text, pictures, retro icons), m
 
 | File | System | How to install |
 | --- | --- | --- |
-| [`MLAB-Windows.zip`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-Windows.zip) | Windows 10, 11 | Unzip anywhere and run `MLAB.exe`. If SmartScreen appears: More info, Run anyway. |
+| [`MLAB.exe`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.exe) | Windows 10, 11 | One file, no installation. Put it anywhere and run it. If SmartScreen appears: More info, Run anyway. |
+| [`MLAB-macOS-portable.zip`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-macOS-portable.zip) | macOS 13+ | Just the app without a disk image, runs from anywhere, even a USB stick. |
 | [`MLAB-macOS.dmg`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB-macOS.dmg) | macOS 13+ | Open and drag MLAB to Applications. The app is not notarised: if macOS refuses it, go to System Settings, Privacy & Security and choose Open Anyway. |
 | [`MLAB.apk`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.apk) | Android 7+ | Open the file on your phone and allow installing from this source. |
 | [`MLAB.ipa`](https://github.com/Berwiin/MLAB/releases/latest/download/MLAB.ipa) | iOS 15+ | Load it into SideStore or FlareStore. The IPA is unsigned, the installer signs it. |
@@ -136,7 +137,7 @@ You need [Flutter](https://docs.flutter.dev/get-started/install) (stable).
 | `bash build_ipa.sh` | `MLAB.ipa`, Mac with Xcode |
 | `bash build_apk.sh` | `MLAB.apk`, Android SDK |
 | `bash build_macos.sh` | `MLAB-macOS.dmg`, Mac with Xcode |
-| `bash ci/windows.sh` | `MLAB-Windows.zip`, Windows with Visual Studio (Git Bash) |
+| `bash ci/windows.sh` | `MLAB.exe`, Windows with Visual Studio (Git Bash) |
 
 New version: raise the number in `pubspec.yaml` and run **Build MLAB** in the Actions tab.
 

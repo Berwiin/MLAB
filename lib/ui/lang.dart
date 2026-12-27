@@ -9,27 +9,32 @@ import 'model.dart';
 
 export '../l10n.dart';
 
-/// Prepinani jazyka. Vychozi je podle systemu: cestina a slovenstina cesky, ostatni anglicky.
+/// Prepinani jazyka. Vychozi je podle systemu, kdyz ho MLAB umi, jinak anglictina.
 class Lang {
   static final tick = ValueNotifier<int>(0);
 
   static Future<File> _file() async => File('${(await EditorModel.dataDir()).path}/mlab_lang.txt');
 
+  static bool knows(String code) => kLangs.any((l) => l.$1 == code);
+
   static Future<void> load() async {
     final sys = PlatformDispatcher.instance.locale.languageCode;
-    langEn = sys != 'cs' && sys != 'sk';
+    lang = knows(sys) ? sys : 'en';
     try {
       final f = await _file();
-      if (await f.exists()) langEn = (await f.readAsString()).trim() == 'en';
+      if (await f.exists()) {
+        final saved = (await f.readAsString()).trim();
+        if (knows(saved)) lang = saved;
+      }
     } catch (_) {}
   }
 
-  static Future<void> set(bool en) async {
-    if (langEn == en) return;
-    langEn = en;
+  static Future<void> set(String code) async {
+    if (lang == code || !knows(code)) return;
+    lang = code;
     tick.value++;
     try {
-      await (await _file()).writeAsString(en ? 'en' : 'cs');
+      await (await _file()).writeAsString(code);
     } catch (_) {}
   }
 }

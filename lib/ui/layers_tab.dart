@@ -89,8 +89,9 @@ class LayersView extends StatelessWidget {
 }
 
 /// Nastaveni jedne masky stylu. Zavira se tazenim dolu.
-Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
-  return showSheet<void>(
+Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) async {
+  final hint = m.showMaskHint([('layer', index)]);
+  await showSheet<void>(
     context,
     initial: 0.55, min: 0.2, max: 0.92, dock: true,barrier: Colors.black26,
     builder: (ctx, controller) => ListenableBuilder(
@@ -196,4 +197,5 @@ Future<void> showLayerSheet(BuildContext context, EditorModel m, int index) {
         },
       ),
   );
+  m.clearMaskHint(hint);
 }

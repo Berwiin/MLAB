@@ -1072,6 +1072,15 @@ BaseOut renderBase(RenderJob job) {
     return subjCache ??= _subjectAlpha(ex, p, out.w, out.h);
   }
 
+  // DITHR: slabsi intenzita prolne dither s fotkou
+  if (!film && p.lookAmount < 0.999) {
+    final a = (p.lookAmount.clamp(0.0, 1.0) * 256).round(), q = 256 - a;
+    final o = orig().rgba, d = out.rgba;
+    for (var i = 0; i < d.length; i++) {
+      if (i & 3 != 3) d[i] = (d[i] * a + o[i] * q) >> 8;
+    }
+  }
+
   // maska ditheru: mimo ni zustane puvodni fotka v plnem rozliseni
   if (p.ditherMask.active) {
     // alfa 1 = dither, alfa 0 = puvodni fotka; barva se testuje na puvodni fotce
@@ -1160,6 +1169,18 @@ Float32List _subjectAlpha(SceneExtras ex, Params p, int w, int h) {
     a[i] = s.rgba[i * 4] / 255;
   }
   return a;
+}
+
+/// Kde maska plati: 0..255 pro kazdy bod obrazku sirky [RenderJob.outW]. Pro obrys masky v editoru.
+Frame renderMaskShape(RenderJob job, Mask mask) {
+  final ref = renderSourceView(job);
+  final ex = job.extras;
+  final s = ex == null || ex.subject == null ? null : _subjectAlpha(ex, job.params, ref.w, ref.h);
+  final a = maskAlpha(mask, ref, subject: s);
+  for (var i = 0; i < a.length; i++) {
+    ref.rgba[i * 4] = clamp255(a[i] * 255);
+  }
+  return ref;
 }
 
 /// Zmenseni nebo zvetseni RGBA vcetne alfy (bilinearne).

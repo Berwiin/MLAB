@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import 'camera_guides.dart' show kGridNames;
 import 'desk.dart';
 import 'lang.dart';
 import '../engine/algos.dart';
@@ -71,6 +72,7 @@ class StyleTab extends StatelessWidget {
             divisions: 30, decimals: 1),
         // pevne rozlozeni: posuvniky jsou vzdy na miste, neplatne jsou jen zesedle,
         // aby se seznam pod nimi pri vyberu neposouval
+        LSlider('Intenzita stylu', p.lookAmount, 0, 1, (v) => m.change((x) => x.lookAmount = v)),
         LSlider('Práh jasu', p.threshold, -1, 1, (v) => m.change((x) => x.threshold = v)),
         SwitchListTile(
           dense: true,
@@ -395,9 +397,40 @@ class AdjustTab extends StatelessWidget {
   }
 }
 
-class CropTab extends StatelessWidget {
+class CropTab extends StatefulWidget {
   final EditorModel m;
   const CropTab(this.m, {super.key});
+
+  @override
+  State<CropTab> createState() => _CropTabState();
+}
+
+class _CropTabState extends State<CropTab> {
+  EditorModel get m => widget.m;
+
+  // dokud je zalozka otevrena, je v obrazku vyrovnavaci mrizka
+  static int _open = 0;
+
+  void _tell(int d) {
+    _open += d;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        m.cropOpen.value = _open > 0;
+      } catch (_) {} // model uz je zavreny
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tell(1);
+  }
+
+  @override
+  void dispose() {
+    _tell(-1);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -428,7 +461,31 @@ class CropTab extends StatelessWidget {
           ),
         ]),
         const SectionLabel('Narovnání'),
-        LSlider('Úhel', p.straighten, -45, 45, (v) => m.change((x) => x.straighten = v), decimals: 1),
+        Row(children: [
+          Expanded(
+              child: LSlider('Úhel', p.straighten, -45, 45, (v) => m.change((x) => x.straighten = v), decimals: 1)),
+          IconButton(
+            key: const ValueKey('angle_reset'),
+            tooltip: tr('Vrátit úhel na nulu'),
+            icon: const Icon(Icons.restart_alt),
+            onPressed: p.straighten == 0 ? null : () => m.change((x) => x.straighten = 0, instant: true),
+          ),
+        ]),
+        const SectionLabel('Vyrovnávací mřížka'),
+        ValueListenableBuilder<int>(
+          valueListenable: m.cropGrid,
+          builder: (_, g, __) => SizedBox(
+            height: 34,
+            child: HList(children: [
+              for (var i = 0; i < kGridNames.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Center(
+                      child: PixelToggle(label: kGridNames[i], selected: g == i, onTap: () => m.cropGrid.value = i)),
+                ),
+            ]),
+          ),
+        ),
         const SectionLabel('Poměr stran'),
         Wrap(spacing: 6, children: [
           for (var i = 0; i < kAspects.length; i++)

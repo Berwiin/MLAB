@@ -31,6 +31,7 @@ extension _DeskEditor on _EditorPageState {
 
   Future<void> _openPath(String path) async {
     Inspector.close();
+    Inspector.floats.value = const [];
     _resetView();
     await openMediaPath(m, path);
   }
@@ -123,6 +124,10 @@ extension _DeskEditor on _EditorPageState {
         Cmd('Smazat vybrané', layer || clip ? _deleteSelected : null,
             keys: const [LogicalKeyboardKey.delete, LogicalKeyboardKey.backspace]),
         null,
+        Cmd('Kopírovat všechny úpravy', has ? () => copyAllEdits(context, m) : null,
+            keys: const [LogicalKeyboardKey.keyC], mod: true),
+        Cmd('Vložit zkopírované úpravy', has && m.hasCopied ? () => pasteAllEdits(context, m) : null,
+            keys: const [LogicalKeyboardKey.keyV], mod: true),
         Cmd('Kopírovat kód úpravy', has ? _copyCode : null,
             keys: const [LogicalKeyboardKey.keyC], mod: true, shift: true),
         Cmd('Vložit kód úpravy', has ? _pasteCode : null,
@@ -174,7 +179,7 @@ extension _DeskEditor on _EditorPageState {
 
   Widget _deskBuild(BuildContext context) {
     _syncLayer();
-    final key = '${m.uiRev}|$_cat|$_hideUi|$langEn|${St.tool}|${St.light}|${m.hasSource}|${m.showOriginal}';
+    final key = '${m.uiRev}|$_cat|$_hideUi|$lang|${St.tool}|${St.light}|${m.hasSource}|${m.showOriginal}';
     if (key != _partsKey) {
       _partsKey = key;
       _parts.clear();
@@ -190,7 +195,7 @@ extension _DeskEditor on _EditorPageState {
             final panels = m.hasSource && !_hideUi;
             final list = (c.maxWidth * 0.25).clamp(290.0, 380.0).toDouble();
             final side = (c.maxWidth * 0.23).clamp(270.0, 360.0).toDouble();
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            return Stack(children: [Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _part('menu', () => DeskMenuBar(_commands(), bg: St.panel, fg: St.text)),
               _deskBar(c.maxWidth),
               LoaderLine(active: m.busy),
@@ -204,7 +209,7 @@ extension _DeskEditor on _EditorPageState {
                 ]),
               ),
               if (m.isVideo) VideoTimeline(m),
-            ]);
+            ]), if (m.hasSource) const Positioned.fill(child: FloatLayer())]);
           }),
         ),
       ),

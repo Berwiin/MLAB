@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'frame.dart';
 import 'fx_basic.dart';
+import 'fx_draw.dart';
 import 'fx_film.dart';
 import 'fx_glitch.dart';
 import 'fx_more.dart';
@@ -19,6 +20,9 @@ class ParamSpec {
   const ParamSpec(this.key, this.label, this.min, this.max, this.def, {this.divisions});
 
   /// Volba ano nebo ne.
+  /// Rychlost a posun v case: ma smysl, jen kdyz se efekt hybe.
+  bool get isMotion => key == 'speed' || key == 'scroll';
+
   bool get isToggle => min == 0 && max == 1 && divisions == 1 && key != 'variant';
 }
 
@@ -221,6 +225,22 @@ final List<FxDef> kFx = [
   FxDef('signal', 'Slabý signál', 'Retro', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.5),
   ], fxWeakSignal),
+  FxDef('trace', 'Pauzovací papír', 'Kresba', const [
+    ParamSpec('variant', 'Druh', 0, 3, 0, divisions: 3),
+    ParamSpec('amount', 'Rozpití', 0, 1, 0.5),
+    ParamSpec('paper', 'Papír', 0, 1, 0.5),
+    ParamSpec('spots', 'Skvrny', 0, 1, 0.4),
+  ], fxTracePaper),
+  FxDef('track', 'Sledování', 'Kresba', const [
+    ParamSpec('variant', 'Co sledovat', 0, 2, 0, divisions: 2),
+    ParamSpec('count', 'Počet', 2, 40, 14, divisions: 38),
+    ParamSpec('size', 'Velikost', 0.5, 3, 1),
+    ParamSpec('shape', 'Tvar', 0, 3, 0, divisions: 3),
+    ParamSpec('color', 'Barva', 0, 3, 0, divisions: 3),
+    ParamSpec('lines', 'Spojnice', 0, 1, 1, divisions: 1),
+    ParamSpec('text', 'Čísla', 0, 1, 1, divisions: 1),
+    ParamSpec('invert', 'Negativ uvnitř', 0, 1, 0, divisions: 1),
+  ], fxTracking),
   // ----- filmove efekty (GRAIN, INFRA, FILM) -----
   FxDef('fgrain', 'Filmové zrno', 'Film', const [
     ParamSpec('amount', 'Síla', 0, 1, 0.35),

@@ -37,11 +37,61 @@ const List<Color> kDotColors = [
   Colors.white,
 ];
 
-/// Mala barevna kulicka, poloha 0..1 v hledacku.
+/// Tvary vyrovnavacich bodu.
+const List<String> kPointShapes = ['Zaměřovač', 'Kříž', 'Kruh', 'Čtverec', 'Trojúhelník', 'Kosočtverec'];
+
+/// Kulicka nebo bod, poloha 0..1 v hledacku.
 class Dot {
   final Offset at;
   final int color;
-  const Dot(this.at, this.color);
+  final int shape; // jen u bodu, viz kPointShapes
+  final double size; // 0.5 az 3
+  const Dot(this.at, this.color, {this.shape = 0, this.size = 1});
+
+  Dot copyWith({Offset? at, int? color, int? shape, double? size}) =>
+      Dot(at ?? this.at, color ?? this.color, shape: shape ?? this.shape, size: size ?? this.size);
+
+  List<num> toJson() => [at.dx, at.dy, color, shape, size];
+
+  /// Starsi zapis mel u bodu jen polohu, u kulicek polohu a barvu.
+  static Dot fromJson(List o, {int color = 0}) => Dot(
+      Offset((o[0] as num).toDouble(), (o[1] as num).toDouble()),
+      o.length > 2 ? (o[2] as num).toInt().clamp(0, kDotColors.length - 1).toInt() : color,
+      shape: o.length > 3 ? (o[3] as num).toInt().clamp(0, kPointShapes.length - 1).toInt() : 0,
+      size: o.length > 4 ? (o[4] as num).toDouble().clamp(0.5, 3.0).toDouble() : 1);
+}
+
+Path pointShape(int shape, Offset o, double r) {
+  final p = Path();
+  void line(double x0, double y0, double x1, double y1) => p
+    ..moveTo(o.dx + x0, o.dy + y0)
+    ..lineTo(o.dx + x1, o.dy + y1);
+  void poly(List<(double, double)> l) => p.addPolygon([for (final (x, y) in l) o + Offset(x * r, y * r)], true);
+  switch (shape) {
+    case 1:
+      line(-r, 0, r, 0);
+      line(0, -r, 0, r);
+    case 2:
+      p.addOval(Rect.fromCircle(center: o, radius: r));
+      p.addOval(Rect.fromCircle(center: o, radius: 0.8));
+    case 3:
+      p.addRect(Rect.fromCircle(center: o, radius: r * 0.9));
+      p.addOval(Rect.fromCircle(center: o, radius: 0.8));
+    case 4:
+      poly(const [(0, -1.05), (1, 0.75), (-1, 0.75)]);
+      p.addOval(Rect.fromCircle(center: o, radius: 0.8));
+    case 5:
+      poly(const [(0, -1.1), (1.1, 0), (0, 1.1), (-1.1, 0)]);
+      p.addOval(Rect.fromCircle(center: o, radius: 0.8));
+    default:
+      p.addOval(Rect.fromCircle(center: o, radius: r));
+      final a = r * 1.5, b = min(3.0, r * 0.3);
+      line(-a, 0, -b, 0);
+      line(b, 0, a, 0);
+      line(0, -a, 0, -b);
+      line(0, b, 0, a);
+  }
+  return p;
 }
 
 /// Spojeni kulicek do obrysu. Kazda barva zvlast: hleda se nejkratsi cara pres vsechny kulicky,
@@ -146,10 +196,15 @@ class CameraView {
   double ghostScale = 1;
   double ghostAngle = 0; // doladeni otoceni v radianech
   double ghostOpacity = 0.5;
+  double ghostContrast = 0; // -1 az 1
+  double ghostLight = 0; // -1 az 1
+  double ghostEdges = 0; // sila obrysu 0..1
+  ui.Image? ghostLines; // obrysy fotky v prekryvu
   bool ghostDiff = false; // rozdil: presne sedici mista zcernaji
   int grid = 1;
   int gridTurn = 0;
-  List<Offset> points = [];
+  List<Dot> points = [];
+  List<(int, int)> pointLinks = [];
   int selected = -1;
   List<Dot> dots = [];
   List<(int, int)> links = [];
@@ -268,7 +323,7 @@ class CameraPainter extends CustomPainter {
   /// Prekryv: predchozi fotka pres zivy obraz. Cela, nic se neorezava, aby sedelo meritko.
   void _ghost(Canvas c, Size s) {
     final g = v.ghost;
-    if (g == null || v.ghostOpacity <= 0.01) return;
+    if (g == null || (v.ghostOpacity <= 0.01 && v.ghostEdges <= 0.01)) return;
     c.save();
     c.translate(s.width * (0.5 + v.ghostShift.dx), s.height * (0.5 + v.ghostShift.dy));
     c.rotate(v.ghostTurn * pi / 2 + v.ghostAngle);
@@ -279,8 +334,23 @@ class CameraPainter extends CustomPainter {
       ..filterQuality = FilterQuality.medium
       ..color = Colors.white.withOpacity(v.ghostOpacity);
     if (v.ghostDiff) p.blendMode = BlendMode.difference;
-    c.drawImageRect(g, Rect.fromLTWH(0, 0, g.width.toDouble(), g.height.toDouble()),
-        Rect.fromCenter(center: Offset.zero, width: g.width * k, height: g.height * k), p);
+    if (v.ghostContrast != 0 || v.ghostLight != 0) {
+      final q = v.ghostContrast < 0 ? 1 + v.ghostContrast * 0.9 : 1 + v.ghostContrast * 3;
+      final add = 128 * (1 - q) + v.ghostLight * 128;
+      p.colorFilter = ColorFilter.matrix([q, 0, 0, 0, add, 0, q, 0, 0, add, 0, 0, q, 0, add, 0, 0, 0, 1, 0]);
+    }
+    final to = Rect.fromCenter(center: Offset.zero, width: g.width * k, height: g.height * k);
+    if (v.ghostOpacity > 0.01) c.drawImageRect(g, Rect.fromLTWH(0, 0, g.width.toDouble(), g.height.toDouble()), to, p);
+    final l = v.ghostLines;
+    if (l != null && v.ghostEdges > 0.01) {
+      c.drawImageRect(
+          l,
+          Rect.fromLTWH(0, 0, l.width.toDouble(), l.height.toDouble()),
+          to,
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..colorFilter = ColorFilter.mode(accent.withOpacity(v.ghostEdges), BlendMode.srcIn));
+    }
     c.restore();
   }
 
@@ -464,7 +534,7 @@ class CameraPainter extends CustomPainter {
       c.drawLine(at(a), at(b), Paint()..strokeWidth = 1.7..strokeCap = StrokeCap.round..color = kDotColors[v.dots[a].color]);
     }
     for (var i = 0; i < v.dots.length; i++) {
-      final r = i == v.dotSel ? 6.0 : 3.6;
+      final r = v.dots[i].size * (i == v.dotSel ? 5.4 : 3.6);
       c.drawCircle(at(i), r + 1.2, Paint()..color = i == v.dotSel ? Colors.white : Colors.black54);
       c.drawCircle(at(i), r, Paint()..color = kDotColors[v.dots[i].color]);
     }
@@ -514,37 +584,23 @@ class CameraPainter extends CustomPainter {
   }
 
   void _points(Canvas c, Size s) {
+    Offset at(int i) => Offset(v.points[i].at.dx * s.width, v.points[i].at.dy * s.height);
+    for (final (a, b) in v.pointLinks) {
+      if (a >= v.points.length || b >= v.points.length) continue;
+      c.drawLine(at(a), at(b), Paint()..strokeWidth = 3.4..strokeCap = StrokeCap.round..color = Colors.black38);
+      c.drawLine(at(a), at(b), Paint()..strokeWidth = 1.7..strokeCap = StrokeCap.round..color = kDotColors[v.points[a].color]);
+    }
     for (var i = 0; i < v.points.length; i++) {
-      final o = Offset(v.points[i].dx * s.width, v.points[i].dy * s.height);
+      final o = at(i), d = v.points[i];
       final on = i == v.selected;
-      final r = on ? 15.0 : 11.0;
-      final p = Path()
-        ..addOval(Rect.fromCircle(center: o, radius: r))
-        ..moveTo(o.dx - r - 6, o.dy)
-        ..lineTo(o.dx - 3, o.dy)
-        ..moveTo(o.dx + 3, o.dy)
-        ..lineTo(o.dx + r + 6, o.dy)
-        ..moveTo(o.dx, o.dy - r - 6)
-        ..lineTo(o.dx, o.dy - 3)
-        ..moveTo(o.dx, o.dy + 3)
-        ..lineTo(o.dx, o.dy + r + 6);
-      c.drawPath(
-          p,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.4
-            ..color = Colors.black54);
-      c.drawPath(
-          p,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = on ? 2 : 1.6
-            ..color = on ? accent : Colors.white);
+      final r = 11.0 * d.size * (on ? 1.2 : 1);
+      final ink = on ? accent : kDotColors[d.color];
+      _pen(c, pointShape(d.shape, o, r), ink, on ? 2 : 1.6);
       final t = TextPainter(
           text: TextSpan(
               text: '${i + 1}',
               style: TextStyle(
-                  color: on ? accent : Colors.white,
+                  color: ink,
                   fontSize: 11,
                   fontFamily: platformFont('Helvetica Neue'),
                   fontWeight: FontWeight.w800,
@@ -552,10 +608,34 @@ class CameraPainter extends CustomPainter {
           textDirection: TextDirection.ltr)
         ..layout();
       final left = o.dx + r + 24 > s.width;
-      t.paint(c, Offset(left ? o.dx - r - 6 - t.width : o.dx + r + 4, o.dy - r - 6));
+      t.paint(c, Offset(left ? o.dx - r - 6 - t.width : o.dx + r + 4, o.dy - min(r, 20) - 6));
     }
   }
 
   @override
   bool shouldRepaint(CameraPainter old) => true;
+}
+
+/// Jen mrizka, treba pres obrazek pri orezu.
+class GridPainter extends CustomPainter {
+  final int grid;
+  final int turn;
+  final Color accent;
+  GridPainter(this.grid, this.turn, this.accent);
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.save();
+    c.clipRect(Offset.zero & s);
+    CameraPainter(
+            CameraView()
+              ..grid = grid
+              ..gridTurn = turn,
+            accent)
+        ._grid(c, s);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(GridPainter old) => old.grid != grid || old.turn != turn || old.accent != accent;
 }

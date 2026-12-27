@@ -118,7 +118,7 @@ void main() {
     });
   });
   tearDown(() {
-    langEn = false;
+    lang = 'cs';
     deskOverride = null;
   });
 
@@ -161,7 +161,7 @@ void main() {
   }.entries) {
     for (final en in [false, true]) {
       testWidgets('fotak ${e.key} ${en ? 'anglicky' : 'cesky'}', (t) async {
-        langEn = en;
+        lang = en ? 'en' : 'cs';
         final c = await open(t, e.value);
         expect(c.view.live, isNotNull);
         final left = <String>{};
@@ -177,7 +177,7 @@ void main() {
             await run(t, 150);
           }
           if (i == 3) {
-            c.edit(() => c.setup.points = [const Offset(0.2, 0.3), const Offset(0.97, 0.5)]);
+            c.edit(() => c.setup.points = const [Dot(Offset(0.2, 0.3), 5), Dot(Offset(0.97, 0.5), 5, shape: 3, size: 2)]);
             await run(t, 50);
             if (en) left.addAll(czechTexts(t));
             c.edit(() => c.setup.dotMode = true);
@@ -231,9 +231,21 @@ void main() {
     await run(t, 500);
     expect(c.view.ghost, isNotNull);
     await shot(t, 'fotak_3_overlay');
-    c.edit(() => c.setup.ghostDiff = true);
+    c.edit(() {
+      c.ghostTune = 3;
+      c.setup
+        ..ghostContrast = 0.5
+        ..ghostEdges = 0.9;
+    });
     await run(t, 200);
-    await shot(t, 'fotak_4_rozdil');
+    await shot(t, 'fotak_4_hrany');
+    await t.tap(find.byKey(const ValueKey('pip')));
+    await run(t, 100);
+    expect(c.setup.ghostPip, isFalse);
+    c.edit(() => c.setup
+      ..ghostDiff = true
+      ..ghostPip = true);
+    await run(t, 100);
 
     c.edit(() {
       c.panel = 3;
@@ -253,11 +265,25 @@ void main() {
     await shot(t, 'fotak_5_body');
     await g.up();
     await run(t, 100);
-    expect(c.setup.points[1].dx, greaterThan(0.24));
+    expect(c.setup.points[1].at.dx, greaterThan(0.24));
     final before = c.setup.points[1];
     c.nudge(0.01, 0);
-    expect(c.setup.points[1].dx, closeTo(before.dx + 0.01, 1e-6));
+    expect(c.setup.points[1].at.dx, closeTo(before.at.dx + 0.01, 1e-6));
 
+    // ruzne tvary, velikosti a spojeni bodu
+    c.edit(() {
+      c.setup
+        ..pointLink = true
+        ..pointReach = 0.9
+        ..points = [
+          for (var i = 0; i < 6; i++)
+            Dot(Offset(0.15 + i * 0.14, 0.62 - (i < 3 ? i : 5 - i) * 0.12), i, shape: i, size: 0.8 + i * 0.25)
+        ];
+    });
+    await run(t, 200);
+    expect(c.view.pointLinks.length, greaterThan(3));
+    await shot(t, 'fotak_5b_tvary');
+    c.edit(() => c.setup.points = c.setup.points.sublist(0, 2));
     c.edit(() {
       c.panel = 4;
       c.setup
@@ -283,6 +309,15 @@ void main() {
     expect(c.shots.length, 1);
     expect(c.shots.last.error, isNull);
     expect(calls, contains('gal_putImage'));
+    // prvni spoust overlay nemeni, druha fotku rovnou pouzije
+    final old = c.view.ghost;
+    expect(find.byKey(const ValueKey('pip')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('shutter_multi')));
+    for (var i = 0; i < 100 && (c.shots.length < 2 || c.shots.last.busy || identical(c.view.ghost, old)); i++) {
+      await run(t, 100);
+    }
+    expect(c.shots.length, 2);
+    expect(identical(c.view.ghost, old), isFalse);
     final f = img.decodeJpg(File(c.shots.last.file!).readAsBytesSync())!;
     expect(f.width, greaterThanOrEqualTo(900));
     expect(f.width / f.height, closeTo(0.75, 0.01));
@@ -421,7 +456,7 @@ void main() {
   });
 
   testWidgets('ukazky fotaku do README', (t) async {
-    langEn = true;
+    lang = 'en';
     img.Image crop(String n, double x, double zoom) {
       final im = img.decodeJpg(File('showcase/photos/$n.jpg').readAsBytesSync())!;
       final h = (im.height / zoom).round(), w = h * 3 ~/ 4;
@@ -438,7 +473,7 @@ void main() {
       c.setup
         ..grid = 0
         ..ghostOpacity = 0.45
-        ..points = [const Offset(0.5, 0.545), const Offset(0.28, 0.3), const Offset(0.76, 0.36)];
+        ..points = const [Dot(Offset(0.5, 0.545), 5), Dot(Offset(0.28, 0.3), 5), Dot(Offset(0.76, 0.36), 5)];
     });
     await run(t, 500);
     await shot(t, 'readme_2');

@@ -59,7 +59,7 @@ Set<String> czechTexts(WidgetTester t) => {
     };
 
 void main() {
-  tearDown(() => langEn = false);
+  tearDown(() => lang = 'cs');
   late Directory tmp;
   setUp(() {
     deskOverride = false; // telefon a tablet, pocitac ma vlastni test
@@ -80,7 +80,7 @@ void main() {
 
   for (var tool = 0; tool < 4; tool++) {
     testWidgets('anglictina ${kTools[tool].name}', (t) async {
-      langEn = true;
+      lang = 'en';
       size(t, const Size(430, 6000)); // vysoke okno, aby se postavily cele seznamy
       late EditorModel m;
       await t.runAsync(() async {

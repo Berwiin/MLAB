@@ -111,6 +111,69 @@ extension _Panels on CameraPageState {
         ),
       );
 
+  Widget _slider(String label, double v, double a, double b, void Function(double) set, {String? value}) => SizedBox(
+        height: 42,
+        child: Row(children: [
+          const SizedBox(width: 14),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          Expanded(child: _Slide(v, a, b, (x) => edit(() => set(x)))),
+          SizedBox(
+              width: 48,
+              child: Text(value ?? '${(v * 100).round()} %',
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800))),
+        ]),
+      );
+
+  /// Vyber s nahledem: kazda dlazdice ukazuje, jak vzhled nebo efekt dopadne na stejnem aute.
+  Widget _tiles(String key, int tool, List<(String, bool, VoidCallback)> items, Color accent) {
+    final h = _ph - 88;
+    final pic = h - 17;
+    final w = pic * 1.25;
+    final thumbs = _CameraThumbs.of(tool, () {
+      if (mounted) edit(() {});
+    });
+    return SizedBox(
+      height: h + 4,
+      child: ListView.separated(
+        key: ValueKey(key),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (_, i) {
+          final (name, on, tap) = items[i];
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: tap,
+            child: SizedBox(
+              width: w,
+              child: Column(children: [
+                Container(
+                  width: w,
+                  height: pic,
+                  foregroundDecoration:
+                      BoxDecoration(border: Border.all(color: on ? accent : Colors.white24, width: on ? 2.5 : 1)),
+                  child: thumbs == null || i >= thumbs.length
+                      ? const ColoredBox(color: Color(0xFF161616))
+                      : Image.memory(thumbs[i], fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+                ),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 13,
+                  child: FittedBox(
+                    child: Text(name,
+                        maxLines: 1,
+                        style: TextStyle(color: on ? accent : Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _hint(String t) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.3)),
@@ -131,18 +194,18 @@ extension _Panels on CameraPageState {
                 if (setup.tool != i) setup.look = i == 0 ? 3 : 0;
                 setup.tool = i;
               }), color: kTools[i].accent),
+        if (t >= 0)
+          _Box('Uložit i originál', setup.original, () => edit(() => setup.original = !setup.original), icon: Icons.file_copy_outlined),
       ]),
       if (names.isEmpty)
         _hint('Vyber laboratoř a filtr. Uvidíš ho rovnou v obraze a fotka se s ním uloží v plném rozlišení.')
       else
-        _row(key: ValueKey('looks_$t'), [
+        _tiles('looks_$t', t, [
           for (var i = 0; i < names.length; i++)
-            _Box(names[i], setup.look == i, () => edit(() => setup.look = i), color: kTools[t].accent),
-        ]),
+            (names[i], setup.look == i, () => edit(() => setup.look = i)),
+        ], kTools[t].accent),
       if (t >= 0)
-        _row([
-          _Box('Uložit i originál', setup.original, () => edit(() => setup.original = !setup.original), icon: Icons.file_copy_outlined),
-        ]),
+        _slider('Intenzita', setup.lookAmount, 0, 1, (v) => setup.lookAmount = v),
     ]);
   }
 
@@ -164,10 +227,10 @@ extension _Panels on CameraPageState {
                 setup.fx = [null, null, null];
               })),
       ]),
-      _row(key: const ValueKey('fxlist'), [
-        _Box('BEZ', it == null, () => setFx(slot, null), color: Colors.white),
-        for (final id in kCameraFx) _Box(fxById(id).name, it?.id == id, () => setFx(slot, id)),
-      ]),
+      _tiles('fxlist', -1, [
+        ('BEZ', it == null, () => setFx(slot, null)),
+        for (final id in kCameraFx) (fxById(id).name, it?.id == id, () => setFx(slot, id)),
+      ], kAccent),
       if (it == null || d == null)
         _hint('Až tři efekty přes sebe. Tahem do strany v obraze je měníš jako kolečkem na PowerPlay.')
       else
@@ -201,6 +264,13 @@ extension _Panels on CameraPageState {
 
   Widget _ghostPanel() {
     final has = view.ghost != null;
+    String signed(double v) => '${v > 0.004 ? '+' : ''}${(v * 100).round()}';
+    final kinds = <(String, bool)>[
+      ('Průhlednost', false),
+      ('Kontrast', setup.ghostContrast != 0),
+      ('Jas', setup.ghostLight != 0),
+      ('Hrany', setup.ghostEdges > 0),
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _row([
         _Box('Z galerie', false, pickGhost, icon: Icons.photo_library_outlined),
@@ -208,118 +278,137 @@ extension _Panels on CameraPageState {
             shots.isEmpty ? null : () async => setGhost(await File(shots.last.original).readAsBytes()),
             icon: Icons.history_rounded),
         if (has) ...[
-          _Box('Otočit', false, () => edit(() => setup.ghostRot = (setup.ghostRot + 1) % 4), icon: Icons.rotate_90_degrees_cw_outlined),
-          _Box('Odebrat', false, clearGhost, icon: Icons.close_rounded),
-        ],
-      ]),
-      if (has)
-        SizedBox(
-          height: 42,
-          child: Row(children: [
-            const SizedBox(width: 14),
-            const Text('Průhlednost', style: TextStyle(color: Colors.white70, fontSize: 13)),
-            Expanded(child: _Slide(setup.ghostOpacity, 0, 1, (v) => edit(() => setup.ghostOpacity = v))),
-            SizedBox(
-                width: 46,
-                child: Text('${(setup.ghostOpacity * 100).round()} %',
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800))),
-          ]),
-        )
-      else
-        _hint('Vyber fotku, třeba roh střechy. Zůstane průhledně v obraze a další fotku podle ní přesně srovnáš.'),
-      _row([
-        if (has) ...[
           _Box('Hýbat fotkou', setup.ghostMove, () => edit(() => setup.ghostMove = !setup.ghostMove), icon: Icons.open_with_rounded),
           if (ghostMoved) _Box('Vrátit na místo', false, resetGhost, icon: Icons.filter_center_focus_rounded),
-        ],
-        _Box('Rozdíl', setup.ghostDiff, has ? () => edit(() => setup.ghostDiff = !setup.ghostDiff) : null, icon: Icons.contrast_rounded),
-        _Box('Vždy poslední fotka', setup.ghostFollow, () => edit(() => setup.ghostFollow = !setup.ghostFollow),
-            icon: Icons.burst_mode_outlined),
-        if (has && setup.ghostMove) ...[
-          _Box('', false, () => tuneGhost(x: -0.002), icon: Icons.arrow_back_rounded),
-          _Box('', false, () => tuneGhost(y: -0.0015), icon: Icons.arrow_upward_rounded),
-          _Box('', false, () => tuneGhost(y: 0.0015), icon: Icons.arrow_downward_rounded),
-          _Box('', false, () => tuneGhost(x: 0.002), icon: Icons.arrow_forward_rounded),
-          _Box('', false, () => tuneGhost(zoom: 1 / 1.01), icon: Icons.remove_rounded),
-          _Box('', false, () => tuneGhost(zoom: 1.01), icon: Icons.add_rounded),
-          _Box('', false, () => tuneGhost(turn: -pi / 720), icon: Icons.rotate_left_rounded),
-          _Box('', false, () => tuneGhost(turn: pi / 720), icon: Icons.rotate_right_rounded),
+          _Box('Rozdíl', setup.ghostDiff, () => edit(() => setup.ghostDiff = !setup.ghostDiff), icon: Icons.contrast_rounded),
+          _Box('Otočit', false, () => edit(() => setup.ghostRot = (setup.ghostRot + 1) % 4), icon: Icons.rotate_90_degrees_cw_outlined),
+          _Box('Odebrat', false, clearGhost, icon: Icons.close_rounded),
+          if (setup.ghostMove) ...[
+            _Box('', false, () => tuneGhost(x: -0.002), icon: Icons.arrow_back_rounded),
+            _Box('', false, () => tuneGhost(y: -0.0015), icon: Icons.arrow_upward_rounded),
+            _Box('', false, () => tuneGhost(y: 0.0015), icon: Icons.arrow_downward_rounded),
+            _Box('', false, () => tuneGhost(x: 0.002), icon: Icons.arrow_forward_rounded),
+            _Box('', false, () => tuneGhost(zoom: 1 / 1.01), icon: Icons.remove_rounded),
+            _Box('', false, () => tuneGhost(zoom: 1.01), icon: Icons.add_rounded),
+            _Box('', false, () => tuneGhost(turn: -pi / 720), icon: Icons.rotate_left_rounded),
+            _Box('', false, () => tuneGhost(turn: pi / 720), icon: Icons.rotate_right_rounded),
+          ],
         ],
       ]),
+      if (!has)
+        _hint('Vyber fotku, třeba roh střechy. Zůstane průhledně v obraze a další fotku podle ní přesně srovnáš.')
+      else ...[
+        _row([
+          for (var i = 0; i < kinds.length; i++) _Box(kinds[i].$1, ghostTune == i, () => edit(() => ghostTune = i)),
+          if (kinds.skip(1).any((k) => k.$2))
+            _Box('Vynulovat', false, () => edit(() {
+                  setup.ghostContrast = 0;
+                  setup.ghostLight = 0;
+                  setup.ghostEdges = 0;
+                }), icon: Icons.restart_alt_rounded),
+        ]),
+        switch (ghostTune) {
+          1 => _slider('Kontrast', setup.ghostContrast, -1, 1, (v) => setup.ghostContrast = v, value: signed(setup.ghostContrast)),
+          2 => _slider('Jas', setup.ghostLight, -1, 1, (v) => setup.ghostLight = v, value: signed(setup.ghostLight)),
+          3 => _slider('Hrany', setup.ghostEdges, 0, 1, (v) => setup.ghostEdges = v),
+          _ => _slider('Průhlednost', setup.ghostOpacity, 0, 1, (v) => setup.ghostOpacity = v),
+        },
+      ],
     ]);
   }
 
   Widget _pointPanel() {
     final dots = setup.dotMode;
     final sel = dots ? view.dotSel : view.selected;
+    final list = dots ? setup.dots : setup.points;
+    final cur = sel >= 0 && sel < list.length ? list[sel] : null;
+    final color = cur?.color ?? (dots ? setup.dotColor : setup.pointColor);
+    final size = cur?.size ?? (dots ? setup.dotSize : setup.pointSize);
+    final shape = cur?.shape ?? setup.pointShape;
+    final link = dots ? setup.dotLink : setup.pointLink;
+
+    // zmena plati pro vybrany bod, jinak pro dalsi pridane
+    void change(Dot Function(Dot d) f, VoidCallback next) => edit(() {
+          next();
+          if (cur == null) return;
+          final out = [for (var k = 0; k < list.length; k++) k == sel ? f(list[k]) : list[k]];
+          dots ? setup.dots = out : setup.points = out;
+        });
+
     Widget arrow(IconData i, double x, double y) => _Box('', false, sel < 0 ? null : () => nudge(x, y), icon: i);
-    final arrows = [
-      arrow(Icons.arrow_back_rounded, -0.0015, 0),
-      arrow(Icons.arrow_upward_rounded, 0, -0.0011),
-      arrow(Icons.arrow_downward_rounded, 0, 0.0011),
-      arrow(Icons.arrow_forward_rounded, 0.0015, 0),
-    ];
+    Widget half(String label, double v, double a, double b, void Function(double) f) => Expanded(
+          child: Row(children: [
+            const SizedBox(width: 12),
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            Expanded(child: _Slide(v, a, b, f)),
+          ]),
+        );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _row([
-        _Box('Kříže', !dots, () => edit(() => setup.dotMode = false), icon: Icons.add_circle_outline_rounded),
+        _Box('Body', !dots, () => edit(() => setup.dotMode = false), icon: Icons.add_circle_outline_rounded),
         _Box('Kuličky', dots, () => edit(() => setup.dotMode = true), icon: Icons.scatter_plot_outlined),
-        if (dots)
-          for (var i = 0; i < kDotColors.length; i++)
+        for (var i = 0; i < kDotColors.length; i++)
+          Semantics(
+            button: true,
+            selected: color == i,
+            label: tr('Barva {0}', [i + 1]),
+            child: GestureDetector(
+              key: ValueKey('dot_$i'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => change((d) => d.copyWith(color: i), () => dots ? setup.dotColor = i : setup.pointColor = i),
+              child: Container(
+                width: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    border: Border.all(color: color == i ? Colors.white : Colors.white24, width: color == i ? 2 : 1.2)),
+                child: CircleAvatar(radius: 6, backgroundColor: kDotColors[i]),
+              ),
+            ),
+          ),
+      ]),
+      _row([
+        _Box('Spojovat', link, () => edit(() => dots ? setup.dotLink = !link : setup.pointLink = !link), icon: Icons.timeline_rounded),
+        if (!dots)
+          for (var i = 0; i < kPointShapes.length; i++)
             Semantics(
               button: true,
-              selected: setup.dotColor == i,
-              label: tr('Barva {0}', [i + 1]),
+              selected: shape == i,
+              label: tr(kPointShapes[i]),
               child: GestureDetector(
-                key: ValueKey('dot_$i'),
+                key: ValueKey('shape_$i'),
                 behavior: HitTestBehavior.opaque,
-                // s vybranou kulickou prebarvi ji, jinak plati pro dalsi
-                onTap: () => edit(() {
-                  setup.dotColor = i;
-                  if (sel >= 0) {
-                    setup.dots = [
-                      for (var k = 0; k < setup.dots.length; k++) k == sel ? Dot(setup.dots[k].at, i) : setup.dots[k],
-                    ];
-                  }
-                }),
+                onTap: () => change((d) => d.copyWith(shape: i), () => setup.pointShape = i),
                 child: Container(
                   width: 34,
-                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      border: Border.all(color: setup.dotColor == i ? Colors.white : Colors.white24, width: setup.dotColor == i ? 2 : 1.2)),
-                  child: CircleAvatar(radius: 6, backgroundColor: kDotColors[i]),
+                      color: shape == i ? kAccent : const Color(0xFF161616),
+                      border: Border.all(color: shape == i ? kAccent : Colors.white24, width: 1.2)),
+                  child: CustomPaint(painter: _ShapePainter(i, shape == i ? Colors.black : Colors.white)),
                 ),
               ),
             ),
+        if (dots) _Box('Zpět', false, canUndoDots ? undoDots : null, icon: Icons.undo_rounded),
+        _Box(dots ? 'Smazat kuličku' : 'Smazat bod', false, sel < 0 ? null : () => dots ? removeDot(sel) : removePoint(sel)),
+        _Box('Smazat všechny', false, list.isEmpty ? null : () => dots ? removeDot() : removePoint()),
+        arrow(Icons.arrow_back_rounded, -0.0015, 0),
+        arrow(Icons.arrow_upward_rounded, 0, -0.0011),
+        arrow(Icons.arrow_downward_rounded, 0, 0.0011),
+        arrow(Icons.arrow_forward_rounded, 0.0015, 0),
       ]),
-      if (dots)
-        _row([
-          _Box('Spojovat', setup.dotLink, () => edit(() => setup.dotLink = !setup.dotLink), icon: Icons.timeline_rounded),
-          _Box('Zpět', false, canUndoDots ? undoDots : null, icon: Icons.undo_rounded),
-          _Box('Smazat kuličku', false, sel < 0 ? null : () => removeDot(sel)),
-          _Box('Smazat všechny', false, setup.dots.isEmpty ? null : () => removeDot()),
-          ...arrows,
-        ])
-      else
-        _row([
-          ...arrows,
-          _Box('Smazat bod', false, sel < 0 ? null : () => removePoint(sel)),
-          _Box('Smazat všechny', false, setup.points.isEmpty ? null : () => removePoint()),
-        ]),
-      if (!dots)
-        _hint('Klepnutím do obrazu přidáš bod, tahem ho posuneš. Body zůstanou i pro další fotku.')
-      else if (!setup.dotLink)
-        _hint('Klepáním přidáváš kuličky, tahem prstu obtáhneš celý tvar. Každá barva je vlastní obrys.')
+      if (list.isEmpty)
+        _hint(dots
+            ? 'Klepáním přidáváš kuličky, tahem prstu obtáhneš celý tvar. Každá barva je vlastní obrys.'
+            : 'Klepnutím do obrazu přidáš bod, tahem ho posuneš. Body zůstanou i pro další fotku.')
       else
         SizedBox(
           height: 42,
           child: Row(children: [
-            const SizedBox(width: 14),
-            const Text('Dosah spojení', style: TextStyle(color: Colors.white70, fontSize: 13)),
-            Expanded(child: _Slide(setup.dotReach, 0.04, 0.9, (v) => edit(() => setup.dotReach = v))),
-            SizedBox(
-                width: 46,
-                child: Text('${(setup.dotReach * 100).round()} %',
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800))),
+            half('Velikost', size, 0.5, 3,
+                (v) => change((d) => d.copyWith(size: v), () => dots ? setup.dotSize = v : setup.pointSize = v)),
+            if (link)
+              half('Dosah', dots ? setup.dotReach : setup.pointReach, 0.04, dots ? 0.9 : 1.4,
+                  (v) => edit(() => dots ? setup.dotReach = v : setup.pointReach = v)),
+            const SizedBox(width: 6),
           ]),
         ),
     ]);
@@ -471,5 +560,66 @@ class _ShotsPageState extends State<ShotsPage> {
         ]),
       ),
     );
+  }
+}
+
+class _ShapePainter extends CustomPainter {
+  final int shape;
+  final Color color;
+  _ShapePainter(this.shape, this.color);
+
+  @override
+  void paint(Canvas c, Size s) => c.drawPath(
+      pointShape(shape, s.center(Offset.zero), shape == 0 ? 7 : 9),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = color);
+
+  @override
+  bool shouldRepaint(_ShapePainter old) => old.shape != shape || old.color != color;
+}
+
+class _ThumbsJob {
+  final Uint8List photo;
+  final int tool; // -1 = efekty
+  const _ThumbsJob(this.photo, this.tool);
+}
+
+List<Uint8List> _renderThumbs(_ThumbsJob j) {
+  final f = decodeToFrame(DecodeJob(j.photo, 0));
+  Uint8List one(Params p) => encodeJpgFrame(renderFrame(RenderJob(f.rgba, f.w, f.h, p, f.w)), 88);
+  if (j.tool < 0) {
+    return [
+      one(Params(tool: 3, pixelSize: 1)),
+      for (final id in kCameraFx) one(Params(tool: 3, pixelSize: 1)..fx = [cameraFx(id)]),
+    ];
+  }
+  // dither s vetsim bodem, aby byl videt i v malem nahledu
+  if (j.tool == 0) {
+    return [for (var i = 0; i < kPalettes.length; i++) one(Params(tool: 0, pixelSize: 900 / 130)..palette = i)];
+  }
+  return [for (var i = 0; i < looksFor(j.tool).length; i++) one(Params(tool: j.tool, pixelSize: 1)..look = i)];
+}
+
+/// Nahledy vzhledu a efektu na snimku driftujiciho auta. Spocitaji se jednou a zustanou.
+class _CameraThumbs {
+  static final _done = <int, List<Uint8List>>{};
+  static final _busy = <int>{};
+
+  static List<Uint8List>? of(int tool, VoidCallback ready) {
+    if (_done[tool] == null && _busy.add(tool)) {
+      () async {
+        try {
+          final b = await rootBundle.load('assets/preview/car.jpg');
+          _done[tool] = await compute(_renderThumbs, _ThumbsJob(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes), tool));
+        } catch (_) {
+        } finally {
+          _busy.remove(tool);
+        }
+        if (_done[tool] != null) ready();
+      }();
+    }
+    return _done[tool];
   }
 }

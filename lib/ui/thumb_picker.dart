@@ -146,6 +146,7 @@ class ThumbRow extends StatelessWidget {
   final VoidCallback? onFavorite;
   final Widget? preview; // vlastni nahled misto obrazku, treba animace
   final VoidCallback? onLongPress; // podrzenim popis nastroje
+  final IconData? icon; // co efekt dela, v rohu nahledu
 
   const ThumbRow({
     super.key,
@@ -160,6 +161,7 @@ class ThumbRow extends StatelessWidget {
     this.onFavorite,
     this.preview,
     this.onLongPress,
+    this.icon,
   });
 
   @override
@@ -221,14 +223,25 @@ class ThumbRow extends StatelessWidget {
                 child: SizedBox(
                   width: deskUi ? 100 : 128,
                   height: deskUi ? 66 : 84,
-                  child: preview ?? (t != null
-                      ? Image.memory(t,
-                          fit: BoxFit.cover, filterQuality: FilterQuality.none, gaplessPlayback: true)
-                      : Container(
-                          color: Colors.black26,
-                          alignment: Alignment.center,
-                          child: const PixelLoader(width: 40),
-                        )),
+                  child: Stack(fit: StackFit.expand, children: [
+                    preview ?? (t != null
+                        ? Image.memory(t,
+                            fit: BoxFit.cover, filterQuality: FilterQuality.none, gaplessPlayback: true)
+                        : Container(
+                            color: Colors.black26,
+                            alignment: Alignment.center,
+                            child: const PixelLoader(width: 40),
+                          )),
+                    if (icon != null)
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          color: Colors.black.withOpacity(0.62),
+                          child: Icon(icon, size: 16, color: Colors.white),
+                        ),
+                      ),
+                  ]),
                 ),
               ),
             ]),

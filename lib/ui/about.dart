@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../engine/fx_draw.dart';
 import '../engine/fx_film.dart' show kBorderNames, kPaperNames;
 import '../engine/fx_power.dart';
 import 'desk.dart';
@@ -68,6 +69,8 @@ const Map<String, String> kFxAbout = {
   'acid': 'Barvy protékají obrazem podle jasu. Ve videu se přelévají.',
   'anaglyph': 'Obraz pro 3D brýle s barevnými skly.',
   'signal': 'Vlnění, šum a duha jako z analogové kamery, která ztrácí signál.',
+  'trace': 'Obraz jako vytištěný na pauzovacím papíře: inkoust se rozpíjí do vláken a hromadí se na hranách.',
+  'track': 'Rámečky, čísla a spojnice kolem výrazných míst, jako když obraz sleduje počítač. Ve videu běží s obrazem.',
   'mag': 'Tiskový rastr z drobných bodů jako v časopise.',
 };
 
@@ -100,6 +103,8 @@ List<String>? paramNames(String fx, String key) {
   if (fx == 'date' && key == 'color') return const ['Oranžová', 'Červená', 'Žlutá', 'Bílá'];
   if (fx == 'date' && key == 'corner') return const ['Vlevo nahoře', 'Vpravo nahoře', 'Vpravo dole', 'Vlevo dole'];
   if (fx == 'mirror' && key == 'mode') return const ['Vodorovně', 'Svisle', '4×'];
+  if (fx == 'track' && key == 'shape') return kTrackShapes;
+  if (fx == 'track' && key == 'color') return kTrackColors;
   if (key == 'variant') {
     return const {
       'lens': kLensNames,
@@ -109,6 +114,8 @@ List<String>? paramNames(String fx, String key) {
       'sketch': kSketchNames,
       'thermal': kThermalNames,
       'anaglyph': k3dNames,
+      'trace': kTraceNames,
+      'track': kTrackNames,
     }[fx];
   }
   return null;

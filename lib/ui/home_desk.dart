@@ -79,15 +79,13 @@ extension _DeskHome on _HomePageState {
                     ),
                     SizedBox(
                       height: 28,
-                      child: Row(children: [
-                        _FilterChip('CZ', !langEn, Colors.white, () => Lang.set(false)),
-                        _FilterChip('EN', langEn, Colors.white, () => Lang.set(true)),
-                      ]),
+                      child: const Align(alignment: Alignment.centerLeft, child: LangButton()),
                     ),
                   ]),
                 ),
                 Expanded(
-                  child: CustomScrollView(slivers: [
+                  child: Column(children: [
+                    Expanded(child: CustomScrollView(slivers: [
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
                       sliver: SliverToBoxAdapter(child: _openCard(d)),
@@ -102,14 +100,15 @@ extension _DeskHome on _HomePageState {
                           Expanded(
                             child: SizedBox(
                               height: 28,
-                              child: HList(children: [
-                                _FilterChip('VŠE', _filter < 0, Colors.white, () => setState(() => _filter = -1)),
-                                for (var t = 0; t < kTools.length; t++)
-                                  _FilterChip(kTools[t].name, _filter == t, kTools[t].accent,
-                                      () => setState(() => _filter = t)),
-                              ]),
+                              child: _filters(),
                             ),
                           ),
+                          if (m.history.isNotEmpty)
+                            TextButton(
+                              onPressed: () => _setPicking(!_picking),
+                              child: Text(_picking ? 'Hotovo' : 'Vybrat',
+                                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                            ),
                         ]),
                       ),
                     ),
@@ -133,20 +132,30 @@ extension _DeskHome on _HomePageState {
                             void open() => _openEditor(it.tool, () => m.openHistory(it));
                             return MouseRegion(
                               cursor: SystemMouseCursors.click,
-                              child: _HistoryTile(
+                              child: _tile(
                                 it,
-                                onTap: open,
                                 onSecondary: (at) => showContextMenu(context, at, [
                                   Cmd('Otevřít', open),
                                   if (!it.isVideo)
                                     Cmd(tr('Otevřít výsledek v {0}', [d.name]),
                                         () => _openEditor(_sel, () => m.openResultAsNew(it))),
                                   null,
-                                  Cmd('Smazat…', () => _confirmDelete(it)),
+                                  Cmd(m.isPinned(it) ? 'Odepnout' : 'Připnout nahoru', () => _pin([it], !m.isPinned(it))),
+                                  Cmd('Vybrat více', () => _setPicking(true, it)),
+                                  Cmd('Smazat…', () => _confirmDelete([it])),
                                 ]),
                               ),
                             );
                           },
+                        ),
+                      ),
+                  ])),
+                    if (_picking)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 8, 28, 16),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: _pickBar()),
                         ),
                       ),
                   ]),

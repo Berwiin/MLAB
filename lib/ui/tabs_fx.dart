@@ -12,6 +12,8 @@ import '../engine/mask.dart';
 import '../engine/pipeline.dart';
 import '../engine/presets.dart';
 import 'about.dart';
+import 'applied_fx.dart';
+import 'fx_icons.dart';
 import 'mask_editor.dart';
 import 'model.dart';
 import 'pixel_ui.dart';
@@ -37,7 +39,6 @@ class FxTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = m.p.fx;
     final thumbs = m.fxThumbs;
     final favOnly = m.favOnly.contains(kind);
     final groups = <String>[];
@@ -58,33 +59,7 @@ class FxTab extends StatelessWidget {
           ),
         ]),
       ),
-      SizedBox(
-        height: 48,
-        child: items.isEmpty
-            ? Center(
-                child: Text(byInput('Klepni na efekt níže. Plusko přidá další vrstvu.', 'Klikni na efekt níže. Plusko přidá další vrstvu.'),
-                    style: TextStyle(fontSize: 12, color: St.t54)),
-              )
-            : HList(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                children: [
-                  for (var i = 0; i < items.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InputChip(
-                        avatar: Icon(items[i].on ? Icons.visibility : Icons.visibility_off, size: 16),
-                        label: Text(
-                            '${i + 1}. ${tr(fxById(items[i].id).name)}${items[i].mask.active ? tr(' (část)') : ''}'),
-                        onPressed: () => showFxSheet(context, m, i),
-                        onDeleted: () {
-                          Inspector.close();
-                          m.change((x) => x.fx.removeAt(i), instant: true);
-                        },
-                      ),
-                    ),
-                ],
-              ),
-      ),
+      AppliedFx(m),
       Expanded(
         child: ListView(
           key: PageStorageKey('efekty_$kind'),
@@ -122,6 +97,7 @@ class FxTab extends StatelessWidget {
       onFavorite: () => m.toggleFav('fx:${def.id}'),
       onLongPress: () => showAbout(context, def.name, fxAbout(def.id)),
       name: def.name,
+      icon: fxIcon(def.id),
       note: note,
       thumb: (thumbs != null && defIndex < thumbs.length) ? thumbs[defIndex] : null,
       selected: on,
@@ -138,6 +114,8 @@ class FxTab extends StatelessWidget {
             } else {
               m.change((x) => x.fx[inst.first].on = v, instant: true);
             }
+            // na pocitaci se nastaveni rovnou ukaze vpravo
+            if (deskUi && v) showFxSheet(context, m, inst.isEmpty ? m.p.fx.length - 1 : inst.first);
           },
         ),
         IconButton(
@@ -151,9 +129,10 @@ class FxTab extends StatelessWidget {
 }
 
 /// Menu s nastavenim jedne vrstvy efektu. Nahled nad nim zustava videt.
-Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
+Future<void> showFxSheet(BuildContext context, EditorModel m, int index) async {
   final id = m.p.fx[index].id;
-  return showSheet<void>(
+  final hint = m.showMaskHint([('fx', index)]);
+  await showSheet<void>(
     context,
     initial: 0.45, min: 0.2, max: 0.9, dock: true,barrier: Colors.black26,
     builder: (ctx, controller) => ListenableBuilder(
@@ -310,7 +289,8 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
                 Text('Vlnka u parametru zapne modulátor: hodnota se v animaci sama mění.',
                     style: TextStyle(fontSize: 11, color: St.t38)),
                 for (final s in def.params)
-                  if (s.key != 'dir') _ParamRow(m: m, index: index, spec: s),
+                  // stojici efekt nema rychlost, posuvnik by nic nedelal
+                  if (s.key != 'dir' && (!s.isMotion || it.moves(m.isVideo))) _ParamRow(m: m, index: index, spec: s),
                 for (final s in def.params)
                   if (s.key == 'dir') ...[
                     const SectionLabel('Otočení efektu'),
@@ -323,6 +303,7 @@ Future<void> showFxSheet(BuildContext context, EditorModel m, int index) {
       },
     ),
   );
+  m.clearMaskHint(hint);
 }
 
 class AnimTab extends StatelessWidget {
@@ -364,6 +345,7 @@ class AnimTab extends StatelessWidget {
               favorite: m.isFav('anim:$i'),
               onFavorite: () => m.toggleFav('anim:$i'),
               name: kAnimModes[i],
+              icon: i < kAnimIcons.length ? kAnimIcons[i] : null,
               note: i < _notes.length ? _notes[i] : null,
               thumb: null,
               preview: AnimatedThumb(frames != null && i < frames.length ? frames[i] : null),

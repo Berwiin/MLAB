@@ -8,7 +8,9 @@ import 'package:image_picker/image_picker.dart';
 
 import 'lang.dart';
 import '../engine/pipeline.dart';
+import 'applied_fx.dart';
 import 'batch_sheet.dart';
+import 'camera_guides.dart' show GridPainter;
 import 'desk.dart';
 import 'export_sheet.dart';
 import 'model.dart';
@@ -64,7 +66,11 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   void dispose() {
-    if (Inspector.key == _inspectorKey) Inspector.key = null;
+    if (Inspector.key == _inspectorKey) {
+      Inspector.key = null;
+      final f = Inspector.floats;
+      WidgetsBinding.instance.addPostFrameCallback((_) => f.value = const []);
+    }
     super.dispose();
   }
 
@@ -115,6 +121,8 @@ class _EditorPageState extends State<EditorPage> {
           if (isMobile) item(Icons.videocam_outlined, 'Natočit video', () => _pickVideo(ImageSource.camera), ctx),
           item(Icons.burst_mode_outlined, 'Dávka více fotek', _pickBatch, ctx),
           item(Icons.auto_awesome_motion_outlined, 'Výsledek z jiného nástroje', _fromHistory, ctx),
+          if (m.hasSource) item(Icons.copy_all_outlined, 'Kopírovat všechny úpravy', () => copyAllEdits(context, m), ctx),
+          if (m.hasSource && m.hasCopied) item(Icons.content_paste_go, 'Vložit zkopírované úpravy', () => pasteAllEdits(context, m), ctx),
           if (m.p.tool == 1)
             item(m.grainDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
                 m.grainDark ? 'Světlý vzhled' : 'Tmavý vzhled', () {
@@ -388,6 +396,28 @@ class _EditorPageState extends State<EditorPage> {
         height: ch,
         child: Stack(children: [
           Positioned.fromRect(rect: _imgRect, child: picture),
+          if (img != null && !m.showOriginal) ...[
+            // orez: mrizka na vyrovnani, rovne cary jsou pod ni hned videt
+            Positioned.fromRect(
+              rect: _imgRect,
+              child: IgnorePointer(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([m.cropOpen, m.cropGrid]),
+                  builder: (_, __) => m.cropOpen.value && m.cropGrid.value > 0
+                      ? CustomPaint(size: Size.infinite, painter: GridPainter(m.cropGrid.value, 0, St.accent))
+                      : const SizedBox(),
+                ),
+              ),
+            ),
+            if (!m.compare)
+              Positioned.fromRect(
+                rect: _imgRect,
+                child: ValueListenableBuilder<List<MaskRef>>(
+                  valueListenable: m.maskHints,
+                  builder: (_, refs, __) => refs.isEmpty ? const SizedBox() : MaskAnts(m, _vs),
+                ),
+              ),
+          ],
           // porovnani pred a po: vlevo od deliciho pruhu puvodni fotka
           if (m.compare && m.compareImage != null && !m.showOriginal)
             Positioned.fromRect(
@@ -760,6 +790,15 @@ class _GuidePainter extends CustomPainter {
   bool shouldRepaint(_GuidePainter old) => true;
 }
 
+Future<void> copyAllEdits(BuildContext context, EditorModel m) async {
+  await m.copyEdits();
+  if (context.mounted) showToast(context, 'Úpravy jsou zkopírované. Otevři další fotku a dej Vložit.');
+}
+
+void pasteAllEdits(BuildContext context, EditorModel m) {
+  if (m.pasteEdits()) showToast(context, 'Úpravy jsou vložené');
+}
+
 /// Seznam pouzitych uprav: kazdou jde odebrat, nebo vsechny najednou.
 Future<void> showEditStack(BuildContext context, EditorModel m) {
   return showSheet<void>(context,
@@ -791,6 +830,24 @@ class EditStack extends StatelessWidget {
                     icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                     label: const Text('Odebrat vše'),
                   ),
+              ]),
+            ),
+            // vsechny upravy najednou na dalsi fotku
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
+              child: Wrap(spacing: 8, runSpacing: 6, children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('copy_edits'),
+                  onPressed: m.hasSource && items.isNotEmpty ? () => copyAllEdits(context, m) : null,
+                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                  label: const Text('Kopírovat vše'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('paste_edits'),
+                  onPressed: m.hasSource && m.hasCopied ? () => pasteAllEdits(context, m) : null,
+                  icon: const Icon(Icons.content_paste_go, size: 18),
+                  label: const Text('Vložit'),
+                ),
               ]),
             ),
             Expanded(

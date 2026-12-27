@@ -98,7 +98,7 @@ void main() {
     await EditorModel.dataDir(); // drzi se v pameti, musi vzniknout mimo test
   });
   tearDown(() {
-    langEn = false;
+    lang = 'cs';
     deskOverride = null;
     try {
       tmp.deleteSync(recursive: true);
@@ -172,7 +172,7 @@ void main() {
     testWidgets('pocitac domu: ${e.key}', (t) async {
       size(t, e.value);
       for (final en in [false, true]) {
-        langEn = en;
+        lang = en ? 'en' : 'cs';
         await t.pumpWidget(app(HomePage(key: UniqueKey())));
         await settle(t);
         expect(t.takeException(), isNull);
@@ -190,7 +190,7 @@ void main() {
         testWidgets('pocitac ${kTools[tool].name}${video ? ' video' : ''}: ${e.key}', (t) async {
           size(t, e.value);
           final m = await model(t, tool, video: video);
-          langEn = video;
+          lang = video ? 'en' : 'cs';
           await t.pumpWidget(app(EditorPage(m)));
           await settle(t);
           expect(t.takeException(), isNull, reason: 'start');
