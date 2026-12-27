@@ -15,32 +15,44 @@
       "name": "MLAB",
       "bundleIdentifier": "cz.m.lab",
       "developerName": "Berwiin",
-      "subtitle": "Čtyři laboratoře pro fotky a videa",
-      "localizedDescription": "DITHR, GRAIN, INFRA a FILM v jedné aplikaci: dithering, analogový film, infračervený film a filmové emulace pro fotky i videa. Foťák s živými efekty, overlay a mřížkami, střih videa, vrstvy a masky. Zdarma, bez účtu, všechno zůstává v telefonu.\n\nFour labs in one app: dithering, analog film, infrared film and film emulations for photos and videos. Camera with live effects, overlay and grids, video editing, layers and masks. Free, no account, everything stays on your device.",
+      "subtitle": "Foťák s živými efekty a čtyři foto laboratoře",
+      "localizedDescription": "Foťák s živými efekty, overlay pro hyperlapsy, body a mřížkami. K tomu čtyři laboratoře pro fotky i videa: DITHR, GRAIN, INFRA a FILM, tedy dithering, analogový film, infračervený film a filmové emulace. Střih videa, vrstvy a masky. Zdarma, bez účtu, všechno zůstává v telefonu.\n\nA camera with live effects, an overlay for hyperlapses, points and grids. Plus four labs for photos and videos: dithering, analog film, infrared film and film emulations. Video editing, layers and masks. Free, no account, everything stays on your device.",
       "iconURL": "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/icon.png",
       "tintColor": "C6FF1A",
       "category": "photo-video",
       "screenshots": [
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/neon.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/dithr.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/infra.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/overlay.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/grain.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/look.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/film.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/grid.jpg"
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/1_camera.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/2_overlay.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/3_points.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/4_look.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/5_grid.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/6_dithr.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/7_infra.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/8_grain.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/9_film.jpg"
       ],
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/neon.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/dithr.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/infra.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/overlay.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/grain.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/look.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/film.jpg",
-        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/grid.jpg"
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/1_camera.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/2_overlay.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/3_points.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/4_look.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/5_grid.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/6_dithr.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/7_infra.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/8_grain.jpg",
+        "https://raw.githubusercontent.com/Berwiin/MLAB/main/docs/source/9_film.jpg"
       ],
       "versions": [
+        {
+          "version": "1.1.1",
+          "buildVersion": "22",
+          "date": "2026-12-27T15:35:30Z",
+          "localizedDescription": "• Foťák: žádné tlačítko už neutíká za pravý okraj obrazovky\n• Overlay má průhlednost, kontrast, jas a hrany vidět najednou, klepnutí na název hodnotu vrátí\n• Vzhledy a efekty mají tlačítko Vše, které je ukáže všechny v mřížce\n• Všechny mřížky foťáku a ořezu jsou vidět najednou\n• Editor v telefonu má všechny záložky vidět najednou, s ikonou\n\n• Camera: no button runs off the right edge of the screen any more\n• Overlay shows opacity, contrast, brightness and edges at once, tap a name to reset its value\n• Looks and effects have an All button that shows every one of them in a grid\n• All camera and crop grids are visible at once\n• The phone editor shows all tabs at once, each with an icon",
+          "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.1/MLAB.ipa",
+          "size": 25398756,
+          "sha256": "606e28f40a19be7045815c14d32aa215b52205f72037946efb21f8fcd279450b",
+          "minOSVersion": "15.0"
+        },
         {
           "version": "1.1.0",
           "buildVersion": "21",
@@ -71,11 +83,11 @@
           "NSPhotoLibraryUsageDescription": "Výběr fotek a videí k úpravě. Choosing photos and videos to edit."
         }
       },
-      "version": "1.1.0",
-      "versionDate": "2026-12-27T13:45:53Z",
-      "versionDescription": "• Nové efekty Pauzovací papír a Sledování\n• Foťák: druhá spoušť udělá z fotky rovnou další overlay, náhled overlay s očičkem, kontrast, jas a hrany\n• Foťák: body v šesti tvarech, různě velké a spojené čarami, náhledy efektů a intenzita\n• Úvod: hlavička stojí, připnutí až 6 fotek, hromadné mazání\n• Kopírování všech úprav na další fotku\n• 8 jazyků\n• Počítač: nastavení hned vpravo nebo v plovoucím okně, složky stejných efektů, obrysy masek, mřížky u ořezu\n\n• New Trace paper and Tracking effects\n• Camera: a second shutter turns the photo into the next overlay, overlay preview with a switch, contrast, brightness and edges\n• Camera: points in six shapes, any size and joined with lines, effect previews and intensity\n• Home: fixed header, up to 6 pinned photos, delete many at once\n• Copy all edits to another photo\n• 8 languages\n• Desktop: settings open at once or float in a window, folders of equal effects, mask outlines, crop grids",
-      "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.0/MLAB.ipa",
-      "size": 25397288
+      "version": "1.1.1",
+      "versionDate": "2026-12-27T15:35:30Z",
+      "versionDescription": "• Foťák: žádné tlačítko už neutíká za pravý okraj obrazovky\n• Overlay má průhlednost, kontrast, jas a hrany vidět najednou, klepnutí na název hodnotu vrátí\n• Vzhledy a efekty mají tlačítko Vše, které je ukáže všechny v mřížce\n• Všechny mřížky foťáku a ořezu jsou vidět najednou\n• Editor v telefonu má všechny záložky vidět najednou, s ikonou\n\n• Camera: no button runs off the right edge of the screen any more\n• Overlay shows opacity, contrast, brightness and edges at once, tap a name to reset its value\n• Looks and effects have an All button that shows every one of them in a grid\n• All camera and crop grids are visible at once\n• The phone editor shows all tabs at once, each with an icon",
+      "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.1/MLAB.ipa",
+      "size": 25398756
     }
   ],
   "news": []
