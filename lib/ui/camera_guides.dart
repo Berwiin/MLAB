@@ -331,11 +331,12 @@ class CameraPainter extends CustomPainter {
   }
 
   /// Sklenena trubice s bublinou. [dev] je odchylka ve stupnich, bublina jde na vyssi stranu.
-  void _vial(Canvas c, Offset at, double dev, {bool up = false, bool cap = true}) {
+  void _vial(Canvas c, Offset at, double dev, double scale, {bool up = false}) {
     const w = 116.0, h = 20.0, b = 27.0, full = 8.0;
     final ok = dev.abs() < 0.5;
     c.save();
     c.translate(at.dx, at.dy);
+    c.scale(scale);
     if (up) c.rotate(-pi / 2);
     final glass = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: w, height: h), const Radius.circular(h / 2));
     c.drawRRect(glass.inflate(2.5), Paint()..color = Colors.black54);
@@ -366,6 +367,10 @@ class CameraPainter extends CustomPainter {
     c.restore();
   }
 
+  /// Maly hledacek na malem telefonu: vodovahy se zmensi, aby se nepotkaly s nahledem overlay.
+  static bool _tight(Size s) => s.width < 300;
+  static double _fit(Size s) => _tight(s) ? 0.68 : 1;
+
   /// Dve trubice jako na skutecne vodovaze: dole naklon do strany, vlevo sklon objektivu.
   void _tubes(Canvas c, Size s) {
     final p = v.pose;
@@ -375,8 +380,8 @@ class CameraPainter extends CustomPainter {
     c.translate(s.width / 2, s.height / 2);
     c.rotate(v.turn * pi / 2);
     final b = v.turn.isOdd ? Size(s.height, s.width) : s;
-    _vial(c, Offset(0, b.height / 2 - (v.turn == 0 ? 62 : 24)), side);
-    _vial(c, Offset(-b.width / 2 + (v.turn.isEven ? 24 : 62), 0), tip, up: true);
+    _vial(c, Offset(0, b.height / 2 - (v.turn == 0 ? 62 : 24)), side, _fit(s));
+    _vial(c, Offset(-b.width / 2 + (v.turn.isEven ? 24 : 62), 0), tip, _fit(s), up: true);
     c.restore();
   }
 
@@ -386,7 +391,11 @@ class CameraPainter extends CustomPainter {
     if (p == null) return;
     const r = 31.0, full = 8.0;
     final (side, tip) = levelOf(p, v.turn, v.front);
-    final o = Offset(r + 12, 54 + r);
+    final k = _fit(s);
+    c.save();
+    c.translate(10, 52);
+    c.scale(k);
+    const o = Offset(r + 2, r + 2);
     var d = Offset(side, -tip) / full;
     if (d.distance > 1) d = d / d.distance;
     final a = v.turn * pi / 2;
@@ -415,15 +424,18 @@ class CameraPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.2
           ..color = ok ? Colors.white : Colors.black54);
+    c.restore();
   }
 
   void _numbers(Canvas c, Size s) {
     final p = v.pose;
     if (p == null) return;
     final (side, _) = levelOf(p, v.turn, v.front);
-    final y = s.height - (s.width >= 340 && !v.low ? 38 : 84);
-    _text(c, '${tr('Náklon')} ${_deg(side)}', Offset(9, y), size: 11.5);
-    _text(c, '${tr('Sklon')} ${_deg(p.pitch(v.front))}', Offset(9, y + 15), size: 11.5);
+    final tight = _tight(s);
+    final y = tight ? (v.histogram == null ? 8.0 : 54.0) : s.height - (s.width >= 340 && !v.low ? 38 : 84);
+    final x = tight ? s.width - 8 : 9.0, align = tight ? 1.0 : 0.0;
+    _text(c, '${tr('Náklon')} ${_deg(side)}', Offset(x, y), size: 11.5, align: align);
+    _text(c, '${tr('Sklon')} ${_deg(p.pitch(v.front))}', Offset(x, y + 15), size: 11.5, align: align);
   }
 
   /// Hlidani uhlu: telefon natocit tak, aby terc sedl do krouzku uprostred.
@@ -463,7 +475,7 @@ class CameraPainter extends CustomPainter {
     c.restore();
 
     final roll = t.roll;
-    final low = o.dy + r + 34;
+    final low = _tight(s) ? o.dy - r - 78 : o.dy + r + 34; // v malem hledacku je dole nahled overlay
     _text(
         c,
         t.level
