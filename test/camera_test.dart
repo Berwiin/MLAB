@@ -8,6 +8,7 @@ import 'package:dithr/engine/fx.dart';
 import 'package:dithr/l10n.dart';
 import 'package:dithr/ui/camera_guides.dart';
 import 'package:dithr/ui/camera_page.dart';
+import 'package:dithr/ui/camera_tilt.dart';
 import 'package:dithr/ui/desk.dart';
 import 'package:dithr/ui/home_page.dart';
 import 'package:dithr/ui/model.dart';
@@ -61,6 +62,7 @@ void main() {
   final calls = <String>[];
   final meters = <Map>[];
   var turn = 0;
+  Pose? pose; // poloha telefonu v prostoru
   Uint8List? scene; // zivy obraz pro ukazky do README, 600 x 800
 
   setUpAll(() async {
@@ -86,6 +88,7 @@ void main() {
   setUp(() async {
     deskOverride = false;
     turn = 0;
+    pose = null;
     calls.clear();
     meters.clear();
     tmp = Directory.systemTemp.createTempSync('mlab');
@@ -108,7 +111,14 @@ void main() {
           return {'minZoom': 0.5, 'maxZoom': 15.0, 'flash': true, 'minEv': -3.0, 'maxEv': 3.0, 'hasFront': true};
         case 'grab':
           if (scene != null) return {'w': 600, 'h': 800, 'rgba': Uint8List.fromList(scene!), 'turn': 0, 'roll': 0.3};
-          return {'w': 360, 'h': 480, 'rgba': Uint8List.fromList(live), 'turn': turn, 'roll': turn * 90 + 4.0};
+          return {
+            'w': 360,
+            'h': 480,
+            'rgba': Uint8List.fromList(live),
+            'turn': turn,
+            'roll': turn * 90 + 4.0,
+            if (pose != null) ...{'pose': pose!.m, 'poseRun': pose!.run, 'gyro': pose!.gyro},
+          };
         case 'capture':
           File((c.arguments as Map)['path'] as String).writeAsBytesSync(img.encodeJpg(house(900, 1200, 0.03)));
           return null;
@@ -168,7 +178,16 @@ void main() {
         final c = await open(t, e.value);
         expect(c.view.live, isNotNull);
         final left = <String>{};
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i < 6; i++) {
+          if (i == 5) {
+            pose = Pose.angles(4, -12, 3, run: 1);
+            c.edit(() => c.setup
+              ..tube = true
+              ..bubble = true
+              ..degrees = true
+              ..tiltOn = true
+              ..tiltRef = Pose.angles(0, -10, 0, run: 1));
+          }
           c.edit(() => c.panel = i);
           await run(t, 100);
           if (i < 2) {
@@ -263,6 +282,23 @@ void main() {
         await t.tap(find.byKey(const ValueKey('grid_9')));
         await run(t, 50);
         expect(c.setup.grid, 9);
+        c.unlock();
+        pose = Pose.angles(6, -24, 2.4, run: 1);
+        c.edit(() {
+          c.panel = 5;
+          c.setup
+            ..grid = 0
+            ..tube = true
+            ..bubble = true
+            ..degrees = true;
+        });
+        await look('vodovaha');
+        c.edit(() => c.setup
+          ..tube = false
+          ..bubble = false
+          ..tiltOn = true
+          ..tiltRef = Pose.angles(0, -21, 0, run: 1));
+        await look('naklon');
         await close(t);
       }
       // ignore: avoid_print
@@ -427,6 +463,114 @@ void main() {
       await run(t, 100);
     }
     expect(again.view.ghost, isNotNull);
+    await close(t);
+  });
+
+  test('poloha telefonu: sklon, naklon, otoceni', () {
+    const eps = 1e-6;
+    for (final (y, p, r) in const [(0.0, 0.0, 0.0), (30.0, -40.0, 7.0), (-120.0, 25.0, 88.0), (170.0, -60.0, -92.0)]) {
+      final q = Pose.angles(y, p, r);
+      expect(q.pitch(false), closeTo(p, eps));
+      expect(q.roll, closeTo(r, eps));
+      // osy jsou na sebe kolme a pravotocive
+      final m = q.m;
+      expect(m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]), closeTo(1, eps));
+      expect(yawBetween(q, Pose.angles(y - 12, p, r), false), closeTo(12, eps));
+      expect(yawBetween(q.turned(9), q, false), closeTo(9, eps));
+    }
+    // telefon na sirku a vodovaha
+    expect(levelOf(Pose.angles(0, 0, 91), 1, false).$1, closeTo(1, eps));
+    expect(levelOf(Pose.angles(0, 3, 0), 0, false).$2, closeTo(3, eps));
+    // kolmo dolu na stul: rovne lezici telefon je nula, zvednuta prava strana +
+    final (a, b) = levelOf(Pose.angles(50, -90, 0), 0, false);
+    expect(a.abs() + b.abs(), lessThan(1e-3));
+    expect(levelOf(Pose.angles(50, -86, 0), 0, false).$2, closeTo(4, 0.01));
+
+    TiltGuide g(Pose now, Pose ref, {bool orbit = true, double step = 10}) =>
+        TiltGuide.of(now, ref, front: false, orbit: orbit, step: step);
+    final ref = Pose.angles(100, -30, 1, run: 1);
+    // dokola: samotne otoceni nevadi, pocita se do kroku
+    var t = g(Pose.angles(104, -30, 1, run: 1), ref);
+    expect(t.level, true);
+    expect(t.ready, false);
+    expect(t.toGo, closeTo(6, 1e-4));
+    t = g(Pose.angles(90.4, -30.5, 1.3, run: 1), ref); // na druhou stranu to jde taky
+    expect(t.ready, true);
+    // objektiv moc nizko: terc je nahore
+    t = g(Pose.angles(110, -35, 1, run: 1), ref);
+    expect(t.level, false);
+    expect(t.pitch, closeTo(-5, 1e-4));
+    expect(t.markY, lessThan(-4.5));
+    // z mista: otoceny doleva, terc je vpravo
+    t = g(Pose.angles(105, -30, 1, run: 1), ref, orbit: false);
+    expect(t.level, false);
+    expect(t.markX, greaterThan(3.5));
+    // naklon
+    t = g(Pose.angles(110, -30, 4, run: 1), ref);
+    expect(t.roll, closeTo(3, 1e-4));
+    expect(t.level, false);
+    // kolmo dolu: otoceni dokola se pozna i tam
+    t = g(Pose.angles(20, -89, 0, run: 1), Pose.angles(10, -89, 0, run: 1));
+    expect(t.turned!, closeTo(10, 0.01));
+    expect(t.ready, true);
+    // jine mereni: otoceni nejde porovnat
+    expect(g(Pose.angles(20, -30, 1, run: 2), ref).turned, isNull);
+  });
+
+  testWidgets('foceni dokola: uhel urci prvni fotka, dalsi se vyfoti same', (t) async {
+    pose = Pose.angles(40, -20, 2, run: 1);
+    final c = await open(t, const Size(430, 932));
+    c.edit(() => c.panel = 5);
+    await run(t, 100);
+    await t.tap(find.text('Hlídat úhel'));
+    await run(t, 50);
+    await t.tap(find.text('Fotit samo'));
+    await run(t, 50);
+    expect(c.setup.tiltOn && c.setup.tiltAuto, true);
+    expect(c.view.tilt, isNull); // zadny uhel jeste neni
+    int photos() => calls.where((e) => e == 'capture').length;
+    await t.tap(find.byKey(const ValueKey('shutter_multi')));
+    await run(t, 700);
+    expect(photos(), 1);
+    expect(c.view.tilt!.level, true);
+    expect(c.view.tilt!.turned!, closeTo(0, 1e-4));
+    // malo pootoceny: nefoti
+    pose = Pose.angles(45, -20.4, 2, run: 1);
+    await run(t, 700);
+    expect(photos(), 1);
+    // dost pootoceny, ale nakrivo: taky ne
+    pose = Pose.angles(50, -20.4, 6, run: 1);
+    await run(t, 700);
+    expect(photos(), 1);
+    // sedi vsechno: vyfoti jednou a krok se pocita znovu, sklon zustava podle prvni fotky
+    pose = Pose.angles(50, -20.4, 2, run: 1);
+    await run(t, 1500);
+    expect(photos(), 2);
+    expect(c.view.tilt!.turned!, closeTo(0, 1e-4));
+    expect(c.setup.tiltRef!.pitch(false), closeTo(-20, 1e-4));
+    await shot(t, 'cam_dokola');
+    // mereni zacalo znovu (jina aplikace): otoceni od ted, sklon zustal
+    pose = Pose.angles(-80, -20, 2, run: 2);
+    await run(t, 100);
+    expect(c.view.tilt!.turned!, closeTo(0, 1e-4));
+    expect(c.view.tilt!.level, true);
+    // z mista
+    await t.tap(find.text('Z místa'));
+    pose = Pose.angles(-77, -20, 2, run: 2);
+    await run(t, 100);
+    expect(c.view.tilt!.level, false);
+    // tlacitko v overlay to vypne
+    c.edit(() => c.panel = 2);
+    await run(t, 100);
+    await t.tap(find.text('Úhel'));
+    await run(t, 50);
+    expect(c.setup.tiltOn, false);
+    expect(c.view.tilt, isNull);
+    // nastaveni prezije zapis
+    final again = CameraSetup()..read(c.setup.toJson());
+    expect(again.tiltOrbit, false);
+    expect(again.tiltAuto, true);
+    expect(again.tiltRef!.pitch(false), closeTo(-20, 1e-4));
     await close(t);
   });
 

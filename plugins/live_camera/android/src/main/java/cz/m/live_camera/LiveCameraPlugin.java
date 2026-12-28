@@ -3,7 +3,12 @@ package cz.m.live_camera;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.content.Context;
 import android.graphics.Bitmap;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Handler;
 import android.os.Looper;
@@ -71,6 +76,10 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
     private OrientationEventListener tilt;
     private volatile int turn;
     private volatile int roll = -1; // stupne doleva od polohy na vysku, -1 = nejde urcit
+    private SensorManager sensors;
+    private volatile float[] pose; // osy telefonu ve svete, 3 x 3 po radcich
+    private int poseRun;
+    private boolean gyro;
     private boolean front;
     private MethodChannel.Result asking;
     private boolean askingFront;
@@ -101,6 +110,7 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding b) {
         channel.setMethodCallHandler(null);
         stop();
+        stopPose();
         worker.shutdown();
     }
 
@@ -113,6 +123,7 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
     @Override
     public void onDetachedFromActivity() {
         stop();
+        stopPose();
         if (binding != null) binding.removeRequestPermissionsResultListener(this);
         binding = null;
     }
@@ -208,6 +219,7 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
                 break;
             case "close":
                 stop();
+                if (!Boolean.TRUE.equals(call.argument("keep"))) stopPose();
                 result.success(null);
                 break;
             default:
@@ -354,6 +366,75 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
             }
         };
         if (tilt.canDetectOrientation()) tilt.enable();
+        startPose(a);
+    }
+
+    private final SensorEventListener poseListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            float[] r = new float[9];
+            if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+                // bez gyroskopu jen naklon: nahoru je smer zrychleni, zbytek os se dopocita
+                float x = e.values[0], y = e.values[1], z = e.values[2], l = (float) Math.sqrt(x * x + y * y + z * z);
+                if (l < 1) return;
+                float[] old = pose;
+                float k = old == null ? 1 : 0.2f; // akcelerometr se chveje
+                x = old == null ? x / l : old[6] + (x / l - old[6]) * k;
+                y = old == null ? y / l : old[7] + (y / l - old[7]) * k;
+                z = old == null ? z / l : old[8] + (z / l - old[8]) * k;
+                l = (float) Math.sqrt(x * x + y * y + z * z);
+                if (l < 0.01f) return;
+                x /= l;
+                y /= l;
+                z /= l;
+                // vychod = osa telefonu, ktera je nejvic vodorovne, kolmo na smer nahoru
+                boolean side = Math.abs(x) > 0.8f;
+                float ax = side ? 0 : 1, ay = side ? 1 : 0, d = ax * x + ay * y;
+                float ex = ax - d * x, ey = ay - d * y, ez = -d * z, el = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
+                ex /= el;
+                ey /= el;
+                ez /= el;
+                r[0] = ex;
+                r[1] = ey;
+                r[2] = ez;
+                r[3] = y * ez - z * ey;
+                r[4] = z * ex - x * ez;
+                r[5] = x * ey - y * ex;
+                r[6] = x;
+                r[7] = y;
+                r[8] = z;
+            } else {
+                // nektere telefony posilaji vic hodnot, nez starsi system snese
+                float[] v = e.values.length > 4 ? java.util.Arrays.copyOf(e.values, 4) : e.values;
+                SensorManager.getRotationMatrixFromVector(r, v);
+            }
+            pose = r;
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor s, int a) {
+        }
+    };
+
+    private void startPose(Activity a) {
+        if (sensors != null) return;
+        SensorManager m = (SensorManager) a.getSystemService(Context.SENSOR_SERVICE);
+        if (m == null) return;
+        // herni poloha nepouziva kompas, zelezo kolem ji nerozhodi
+        for (int type : new int[]{Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_ACCELEROMETER}) {
+            Sensor s = m.getDefaultSensor(type);
+            if (s == null || !m.registerListener(poseListener, s, SensorManager.SENSOR_DELAY_GAME, main)) continue;
+            sensors = m;
+            gyro = type != Sensor.TYPE_ACCELEROMETER;
+            poseRun++;
+            return;
+        }
+    }
+
+    private void stopPose() {
+        if (sensors != null) sensors.unregisterListener(poseListener);
+        sensors = null;
+        pose = null;
     }
 
     private Object grab(int maxW) {
@@ -390,6 +471,14 @@ public class LiveCameraPlugin implements FlutterPlugin, ActivityAware, MethodCha
             out.put("rgba", rgba);
             out.put("turn", turn);
             if (roll >= 0) out.put("roll", (double) roll);
+            float[] r = pose;
+            if (r != null) {
+                double[] d = new double[9];
+                for (int i = 0; i < 9; i++) d[i] = r[i];
+                out.put("pose", d);
+                out.put("poseRun", poseRun);
+                out.put("gyro", gyro);
+            }
             if (small != full) small.recycle();
             full.recycle();
             return out;

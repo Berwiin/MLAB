@@ -22,6 +22,9 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
   private var fresh = false
   private var turn = 0
   private var roll: Double?
+  private var pose: [Double]? // osy telefonu ve svete, 3 x 3 po radcich
+  private var poseRun = 0
+  private var flipped: Bool? // jak je ulozena matice od systemu, overuje se podle gravitace
 
   // poloha z akcelerometru: funguje i se zapnutym zamkem otaceni
   private let motion = CMMotionManager()
@@ -47,12 +50,18 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
             self.motion.accelerometerUpdateInterval = 1.0 / 30
             self.motion.startAccelerometerUpdates()
           }
+          if self.motion.isDeviceMotionAvailable && !self.motion.isDeviceMotionActive {
+            self.poseRun += 1
+            self.motion.deviceMotionUpdateInterval = 1.0 / 60
+            self.motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+          }
         }
         self.queue.async { done(self.open(wantFront)) }
       }
     case "grab":
       let w = a["width"] as? Int ?? 480
       readTurn()
+      readPose()
       frames.async { done(self.grab(w)) }
     case "capture":
       let path = a["path"] as? String ?? "", flash = a["flash"] as? Int ?? 0
@@ -81,6 +90,10 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
       }
     case "close":
       motion.stopAccelerometerUpdates()
+      if !(a["keep"] as? Bool ?? false) {
+        motion.stopDeviceMotionUpdates()
+        frames.async { self.pose = nil }
+      }
       queue.async {
         self.stop()
         done(nil)
@@ -107,6 +120,25 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
       if off < 38 { self.turn = t }
     }
   }
+
+  /// Poloha v prostoru z gyroskopu a akcelerometru. Vola se z hlavniho vlakna.
+  private func readPose() {
+    guard let d = motion.deviceMotion else { return }
+    let m = d.attitude.rotationMatrix, g = d.gravity
+    // smer nahoru je proti gravitaci a musi sedet s poslednim radkem nebo sloupcem matice
+    let row = -(m.m31 * g.x + m.m32 * g.y + m.m33 * g.z), col = -(m.m13 * g.x + m.m23 * g.y + m.m33 * g.z)
+    if abs(row - col) > 0.2 { flipped = col > row }
+    let p = flipped ?? true
+      ? [m.m11, m.m21, m.m31, m.m12, m.m22, m.m32, m.m13, m.m23, m.m33]
+      : [m.m11, m.m12, m.m13, m.m21, m.m22, m.m23, m.m31, m.m32, m.m33]
+    let run = poseRun
+    frames.async {
+      self.pose = p
+      self.lastRun = run
+    }
+  }
+
+  private var lastRun = 0
 
   private func top(_ d: AVCaptureDevice) -> CGFloat { min(d.maxAvailableVideoZoomFactor, base * 15) }
 
@@ -258,6 +290,11 @@ public class LiveCameraPlugin: NSObject, FlutterPlugin, AVCaptureVideoDataOutput
     guard ok else { return nil }
     var out: [String: Any] = ["w": w, "h": h, "rgba": FlutterStandardTypedData(bytes: data), "turn": turn]
     if let r = roll { out["roll"] = r }
+    if let p = pose {
+      out["pose"] = p
+      out["poseRun"] = lastRun
+      out["gyro"] = true
+    }
     return out
   }
 

@@ -2,7 +2,7 @@ part of 'camera_page.dart';
 
 final _reach0 = (CameraSetup().dotReach, CameraSetup().pointReach); // vychozi dosah
 
-const _tabNames = ['VZHLED', 'EFEKTY', 'OVERLAY', 'BODY', 'MŘÍŽKA'];
+const _tabNames = ['VZHLED', 'EFEKTY', 'OVERLAY', 'BODY', 'MŘÍŽKA', 'NÁKLON'];
 
 /// Prepinac v hranatem ramecku jako na uvodni obrazovce.
 class _Box extends StatelessWidget {
@@ -143,6 +143,7 @@ extension _Panels on CameraPageState {
       view.ghost != null,
       setup.points.isNotEmpty || setup.dots.isNotEmpty,
       setup.grid > 0,
+      setup.level || setup.tube || setup.bubble || setup.degrees || setup.tiltOn,
     ];
     return SizedBox(
       height: 42,
@@ -182,7 +183,8 @@ extension _Panels on CameraPageState {
         1 => _fxPanel(),
         2 => _ghostPanel(),
         3 => _pointPanel(),
-        _ => _gridPanel(),
+        4 => _gridPanel(),
+        _ => _tiltPanel(),
       };
 
   bool get _roomy => _ph >= 170;
@@ -472,7 +474,8 @@ extension _Panels on CameraPageState {
   }
 
   Widget _ghostPanel() {
-    final VoidCallback? last = shots.isEmpty ? null : () async => setGhost(await File(shots.last.original).readAsBytes());
+    final VoidCallback? last = shots.isEmpty ? null : () async =>
+        setGhost(await File(shots.last.original).readAsBytes(), pose: shots.last.pose, series: setup.tiltOn && setup.tiltRef != null);
     if (view.ghost == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _bar([
@@ -492,6 +495,7 @@ extension _Panels on CameraPageState {
         _Cell(Icons.filter_center_focus_rounded, 'Vrátit', false, ghostMoved ? resetGhost : null),
         _Cell(Icons.rotate_90_degrees_cw_outlined, 'Otočit', false, () => edit(() => setup.ghostRot = (setup.ghostRot + 1) % 4)),
         _Cell(Icons.contrast_rounded, 'Rozdíl', setup.ghostDiff, () => edit(() => setup.ghostDiff = !setup.ghostDiff)),
+        _Cell(Icons.screen_rotation_rounded, 'Úhel', setup.tiltOn, () => setTilt(!setup.tiltOn)),
         _Cell(Icons.close_rounded, 'Odebrat', false, clearGhost),
       ], height: _roomy ? 42 : 38),
       _pair(
@@ -619,7 +623,6 @@ extension _Panels on CameraPageState {
           ),
         ),
         _bar([
-          _Box('Vodováha', setup.level, () => edit(() => setup.level = !setup.level), icon: Icons.straighten_rounded, pad: 3),
           _Box('Histogram', setup.histogram, () => edit(() => setup.histogram = !setup.histogram),
               icon: Icons.equalizer_rounded, pad: 3),
           _Box('Otočit mřížku', false,
@@ -627,6 +630,47 @@ extension _Panels on CameraPageState {
               icon: Icons.rotate_90_degrees_cw_outlined, pad: 3),
         ]),
       ]);
+}
+
+extension _TiltPanel on CameraPageState {
+  Widget _tiltPanel() {
+    final on = setup.tiltOn, orbit = setup.tiltOrbit, step = setup.tiltStep.round();
+    // 360 stupnu deleno krokem = kolik fotek vyjde na cele kolecko
+    final steps = step == 0 ? tr('nehlídat') : '$step° = ${(360 / step).round()}×';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _bar([
+        _Cell(Icons.horizontal_rule_rounded, 'Horizont', setup.level, () => edit(() => setup.level = !setup.level)),
+        _Cell(Icons.straighten_rounded, 'Vodováha', setup.tube, () => edit(() => setup.tube = !setup.tube)),
+        _Cell(Icons.adjust_rounded, 'Bublina', setup.bubble, () => edit(() => setup.bubble = !setup.bubble)),
+        _Cell(Icons.pin_outlined, 'Stupně', setup.degrees, () => edit(() => setup.degrees = !setup.degrees)),
+        _Cell(Icons.screen_rotation_rounded, 'Hlídat úhel', on, () => setTilt(!on)),
+      ], height: _roomy ? 42 : 38),
+      if (!on)
+        _hint('Hlídat úhel: první fotka určí náklon a u dalších ti terč ukáže, jak telefon natočit, aby byl úhel pořád stejný.')
+      else ...[
+        _bar([
+          _Box('Dokola', orbit, () => edit(() => setup.tiltOrbit = true), icon: Icons.threesixty_rounded, pad: 3),
+          _Box('Z místa', !orbit, () => edit(() => setup.tiltOrbit = false), icon: Icons.push_pin_outlined, pad: 3),
+          _Box('Fotit samo', orbit && step > 0 && setup.tiltAuto,
+              orbit && step > 0 ? () => edit(() => setup.tiltAuto = !setup.tiltAuto) : null,
+              icon: Icons.motion_photos_auto_outlined, pad: 3),
+        ]),
+        _pair(
+          _mini('Přesnost', setup.tiltTol, 0.3, 3, 1, (v) => setup.tiltTol = v,
+              value: '±${decimals(setup.tiltTol.toStringAsFixed(1))}°'),
+          orbit
+              ? _mini('Krok', setup.tiltStep, 0, 45, 10, (v) => setup.tiltStep = v.roundToDouble(), value: steps)
+              : const SizedBox(),
+        ),
+        _bar([
+          _Box(setup.tiltRef == null ? 'Uložit úhel' : 'Uložit úhel znovu', false, view.pose == null ? null : holdAngle,
+              icon: Icons.gps_fixed_rounded, pad: 3),
+          _Box('Zapomenout', false, setup.tiltRef == null ? null : () => edit(() => setup.tiltRef = null),
+              icon: Icons.restart_alt_rounded, pad: 3),
+        ], flex: const [3, 2]),
+      ],
+    ]);
+  }
 }
 
 /// Fotky z tohoto foceni: prohlednout, upravit, sdilet, pouzit jako prekryv.

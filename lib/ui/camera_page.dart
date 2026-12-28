@@ -24,6 +24,7 @@ import '../media/media.dart';
 import '../media/render_pool.dart';
 import 'about.dart';
 import 'camera_guides.dart';
+import 'camera_tilt.dart';
 import 'lang.dart';
 import 'model.dart';
 import 'style.dart';
@@ -70,7 +71,16 @@ class CameraSetup {
   List<FxItem?> fx = [null, null, null];
   int grid = 1;
   int gridTurn = 0;
-  bool level = false;
+  bool level = false; // cara horizontu
+  bool tube = false; // trubicove vodovahy
+  bool bubble = false; // kruhova vodovaha
+  bool degrees = false;
+  bool tiltOn = false; // hlidat uhel podle ulozene polohy
+  bool tiltOrbit = true; // foti se dokola, jinak z jednoho mista
+  bool tiltAuto = false; // vyfotit samo, kdyz vsechno sedi
+  double tiltStep = 10; // o kolik se pri foceni dokola pootocit, 0 = nehlidat
+  double tiltTol = 1; // povolena odchylka ve stupnich
+  Pose? tiltRef; // uhel, ktery se hlida
   bool histogram = false;
   List<Dot> points = [];
   int pointShape = 0;
@@ -119,6 +129,15 @@ class CameraSetup {
         'grid': grid,
         'gridTurn': gridTurn,
         'level': level,
+        'tube': tube,
+        'bubble': bubble,
+        'degrees': degrees,
+        'tiltOn': tiltOn,
+        'tiltOrbit': tiltOrbit,
+        'tiltAuto': tiltAuto,
+        'tiltStep': tiltStep,
+        'tiltTol': tiltTol,
+        'tiltRef': tiltRef?.m,
         'histogram': histogram,
         'points': [for (final d in points) d.toJson()],
         'pointShape': pointShape,
@@ -161,6 +180,14 @@ class CameraSetup {
     grid = clampInt(i('grid', 1), 0, kGridNames.length - 1);
     gridTurn = i('gridTurn', 0);
     level = j['level'] == true;
+    tube = j['tube'] == true;
+    bubble = j['bubble'] == true;
+    degrees = j['degrees'] == true;
+    tiltOn = j['tiltOn'] == true;
+    tiltOrbit = j['tiltOrbit'] != false;
+    tiltAuto = j['tiltAuto'] == true;
+    // otoceni kolem svisle osy z minula uz neplati, sklon a naklon ano
+    tiltRef = Pose.read(j['tiltRef'], run: -1);
     histogram = j['histogram'] == true;
     points = [for (final o in j['points'] as List? ?? const []) Dot.fromJson(o as List, color: 5)];
     double x(String k, double d) => (j[k] as num?)?.toDouble() ?? d;
@@ -168,6 +195,8 @@ class CameraSetup {
     dots = [for (final o in j['dots'] as List? ?? const []) Dot.fromJson(o as List)];
     double r(String k, double d, double a, double b) => x(k, d).clamp(a, b).toDouble();
     lookAmount = r('lookAmount', 1, 0, 1);
+    tiltStep = r('tiltStep', 10, 0, 45).roundToDouble();
+    tiltTol = r('tiltTol', 1, 0.3, 3);
     pointShape = clampInt(i('pointShape', 0), 0, kPointShapes.length - 1);
     pointColor = clampInt(i('pointColor', 5), 0, kDotColors.length - 1);
     pointSize = r('pointSize', 1, 0.5, 3);
@@ -199,10 +228,11 @@ class CameraShot {
   final String original; // soubor primo z fotaku
   final Params? params; // null = bez efektu
   final int tool;
+  final Pose? pose; // jak byl telefon natoceny
   String? file; // hotova fotka
   Uint8List? thumb;
   String? error;
-  CameraShot(this.original, this.params, this.tool);
+  CameraShot(this.original, this.params, this.tool, [this.pose]);
   bool get busy => file == null && error == null;
 }
 
@@ -317,6 +347,8 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     if (s == AppLifecycleState.paused && info != null) {
       _away = true;
       stop();
+    } else if (s == AppLifecycleState.paused && _covered) {
+      LiveCamera.close().catchError((_) {}); // poloha se na pozadi nemeri
     }
     if (s == AppLifecycleState.resumed && _away) {
       _away = false;
@@ -373,6 +405,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       ..ghostOpacity = setup.ghostOpacity
       ..ghostDiff = setup.ghostDiff
       ..level = setup.level
+      ..tube = setup.tube
+      ..bubble = setup.bubble
+      ..degrees = setup.degrees
+      ..tiltStep = setup.tiltStep
       ..dots = setup.dots
       ..links = setup.dotLink ? linkDots(setup.dots, setup.dotReach) : const []
       ..ghostShift = setup.ghostShift
@@ -380,6 +416,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       ..ghostAngle = setup.ghostAngle;
     if (view.dotSel >= setup.dots.length) view.dotSel = -1;
     if (!setup.histogram) view.histogram = null;
+    _guide();
     if (view.selected >= setup.points.length) view.selected = -1;
     _placeGhost();
     _tick.value++;
@@ -408,10 +445,11 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     }
   }
 
-  void stop() {
+  /// [keep]: hned se zase otevre, natoceni telefonu se mezitim meri dal.
+  void stop({bool keep = false}) {
     _run++;
     _countTimer?.cancel();
-    LiveCamera.close().catchError((_) {});
+    LiveCamera.close(keep: keep).catchError((_) {});
     if (!_gone && mounted) {
       setState(() {
         info = null;
@@ -468,7 +506,13 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         await Future<void>.delayed(const Duration(milliseconds: 6));
         continue;
       }
-      view.roll = pic.roll;
+      final pose = Pose.read(pic.pose, run: pic.poseRun, gyro: pic.gyro);
+      view
+        ..pose = pose
+        ..front = front
+        ..turn = pic.turn
+        ..roll = pose == null ? pic.roll : pose.roll;
+      _guide();
       if (pic.turn != turn) {
         turn = pic.turn;
         _placeGhost();
@@ -655,8 +699,82 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   void flip() {
     front = !front;
-    stop();
+    setup.tiltRef = _ghostPose = null; // druhy fotak kouka na druhou stranu
+    view.tilt = null;
+    stop(keep: true);
     start();
+  }
+
+  // ----- hlidani uhlu -----
+
+  bool _sat = false; // uhel uz sedel, zavibrovat jen jednou
+  int? _readyAt; // od kdy vsechno sedi, pro samocinne foceni
+
+  /// Kazdy snimek: jak daleko je telefon od ulozeneho uhlu.
+  void _guide() {
+    final now = view.pose;
+    var ref = setup.tiltRef;
+    if (!setup.tiltOn || now == null || ref == null) {
+      view.tilt = null;
+      _readyAt = null;
+      _sat = false;
+      return;
+    }
+    if (now.gyro && (ref.run != now.run || !ref.gyro)) {
+      // mereni zacalo znovu: otoceni dokola se pocita odsud, sklon a naklon zustavaji
+      ref = ref.turned(yawBetween(now, ref, front), run: now.run, gyro: true);
+      setup.tiltRef = ref;
+    }
+    final t = view.tilt =
+        TiltGuide.of(now, ref, front: front, orbit: setup.tiltOrbit, step: setup.tiltStep, tol: setup.tiltTol);
+    if (t.ready != _sat) {
+      _sat = t.ready;
+      if (_sat) HapticFeedback.lightImpact();
+    }
+    // samo jen pri foceni dokola: po fotce se krok pocita znovu, takze se nefoti porad
+    final auto = setup.tiltAuto && t.ready && t.toGo != null && !shooting && countdown == 0 && info != null;
+    if (!auto) {
+      _readyAt = null;
+      return;
+    }
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    _readyAt ??= ms;
+    if (ms - _readyAt! < 250) return; // telefon musi chvilku drzet, jinak by byla fotka rozmazana
+    _readyAt = null;
+    _multi = true;
+    shoot(multi: true);
+  }
+
+  void setTilt(bool on) => edit(() {
+        setup.tiltOn = on;
+        // zadny uhel z drivejska: zacne se tim, jak telefon drzis ted
+        if (on && setup.tiltRef == null && view.ghost != null && _ghostPose == null) {
+          _say(tr('Srovnej fotku podle overlay a klepni na Uložit úhel'));
+        }
+        if (on && setup.tiltRef == null) setup.tiltRef = _ghostPose;
+      });
+
+  Pose? _ghostPose; // jak byl telefon natoceny u fotky v prekryvu
+
+  void holdAngle() {
+    final p = view.pose;
+    if (p == null) return;
+    HapticFeedback.mediumImpact();
+    edit(() => setup.tiltRef = p);
+    _say(tr('Úhel je uložený. Další fotky podle něj srovnáš.'));
+  }
+
+  /// Po fotce: prvni urci uhel, u foceni dokola se dalsi krok pocita od ni. Sklon a naklon zustavaji
+  /// podle prvni fotky, jinak by se male chyby scitaly a uhel by pomalu ujizdel.
+  void _anchor(Pose? p) {
+    if (!setup.tiltOn || p == null) return;
+    final ref = setup.tiltRef;
+    if (ref == null) {
+      setup.tiltRef = p;
+    } else if (setup.tiltOrbit) {
+      setup.tiltRef = ref.turned(yawBetween(p, ref, front), run: p.run, gyro: p.gyro);
+    }
+    _guide();
   }
 
   // ----- prekryv -----
@@ -690,8 +808,11 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     view.ghostTurn = ((wide == turn.isOdd ? turn : (wide ? 1 : 0)) + setup.ghostRot) % 4;
   }
 
-  Future<void> setGhost(Uint8List bytes) async {
+  /// [pose]: natoceni telefonu u teto fotky. [series]: dalsi fotka ze serie, hlidany uhel se nemeni.
+  Future<void> setGhost(Uint8List bytes, {Pose? pose, bool series = false}) async {
     try {
+      _ghostPose = pose;
+      if (!series) setup.tiltRef = pose;
       setup.ghostRot = 0;
       resetGhost();
       await _loadGhost(bytes);
@@ -719,7 +840,9 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   Future<void> pickGhost() async {
     final f = await _picker.pickImage(source: ImageSource.gallery);
-    if (f != null) await setGhost(await f.readAsBytes());
+    if (f == null) return;
+    await setGhost(await f.readAsBytes());
+    if (setup.tiltOn) _say(tr('Srovnej fotku podle overlay a klepni na Uložit úhel'));
   }
 
   Future<void> clearGhost() async {
@@ -819,8 +942,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     try {
       final path = '${(await tempDir()).path}/MLAB_${DateTime.now().millisecondsSinceEpoch}_o.jpg';
       final p = setup.active ? setup.params() : null;
+      final pose = view.pose;
       await LiveCamera.capture(path, flash: setup.flash);
-      final s = CameraShot(path, p, setup.tool);
+      _anchor(pose);
+      final s = CameraShot(path, p, setup.tool, pose);
       shots.add(s);
       // originaly z dlouheho foceni nesmi zaplnit telefon, v galerii uz jsou
       if (shots.length > 40) {
@@ -830,7 +955,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         }
       }
       _work = _work.then((_) => _finish(s));
-      if (multi) await setGhost(await File(path).readAsBytes());
+      if (multi) await setGhost(await File(path).readAsBytes(), pose: pose, series: setup.tiltOn);
     } catch (e) {
       if (mounted) _say(tr(e.toString()));
     } finally {
@@ -860,9 +985,9 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   Future<void> openShots() async {
     if (shots.isEmpty) return;
     _covered = true;
-    stop();
+    stop(keep: true);
     final again = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => ShotsPage(shots, onEdit: widget.onEdit, onGhost: (s) async => setGhost(await File(s.original).readAsBytes()))));
+        builder: (_) => ShotsPage(shots, onEdit: widget.onEdit, onGhost: (s) async => setGhost(await File(s.original).readAsBytes(), pose: s.pose))));
     _covered = false;
     if (!mounted) return;
     if (again == true) setState(() => panel = 2);
@@ -1192,6 +1317,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       );
 
   Widget _finder() {
+    view.low = evOpen;
     final f = fail;
     if (f != null) {
       return Center(

@@ -20,7 +20,10 @@ class CameraPicture {
   final Uint8List rgba;
   final int turn; // jak je telefon otoceny: 0 na vysku, 1 a 3 na sirku
   final double? roll; // naklon ve stupnich doleva, null = telefon lezi
-  const CameraPicture(this.w, this.h, this.rgba, this.turn, [this.roll]);
+  final List<double>? pose; // 3 x 3 po radcich, z os telefonu do sveta, kde z miri nahoru
+  final int poseRun; // zmeni se, kdyz mereni polohy zacalo znovu
+  final bool gyro; // umi i otoceni kolem svisle osy
+  const CameraPicture(this.w, this.h, this.rgba, this.turn, [this.roll, this.pose, this.poseRun = 0, this.gyro = false]);
 }
 
 class CameraFail implements Exception {
@@ -56,7 +59,10 @@ class LiveCamera {
     final r = await _call<Map>('grab', {'width': width});
     if (r == null) return null;
     return CameraPicture(r['w'] as int, r['h'] as int, r['rgba'] as Uint8List, (r['turn'] as int?) ?? 0,
-        (r['roll'] as num?)?.toDouble());
+        (r['roll'] as num?)?.toDouble(),
+        (r['pose'] as List?)?.map((x) => (x as num).toDouble()).toList(),
+        (r['poseRun'] as int?) ?? 0,
+        r['gyro'] == true);
   }
 
   /// Vyfoti v plnem rozliseni do JPG. [flash]: 0 vypnuty, 1 automaticky, 2 zapnuty.
@@ -89,5 +95,6 @@ class LiveCamera {
         'wbLock': wbLock,
       });
 
-  static Future<void> close() => _call<void>('close');
+  /// [keep]: fotak se hned zase otevre, poloha telefonu se meri dal.
+  static Future<void> close({bool keep = false}) => _call<void>('close', {'keep': keep});
 }

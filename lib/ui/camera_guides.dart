@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
+import 'camera_tilt.dart';
 import 'style.dart';
 
 /// Mrizky do hledacku. Poradi se uklada, nove pridavat na konec.
@@ -216,6 +218,15 @@ class CameraView {
   List<int>? histogram;
   bool level = false;
   double? roll; // naklon telefonu ve stupnich
+  int turn = 0; // jak je telefon otoceny
+  bool front = false;
+  Pose? pose;
+  bool tube = false; // trubicove vodovahy
+  bool bubble = false; // kruhova vodovaha
+  bool degrees = false; // naklon a sklon cislem
+  TiltGuide? tilt; // hlidani uhlu
+  double tiltStep = 0; // krok pri foceni dokola
+  bool low = false; // dole pres celou sirku je posuvnik expozice
   Offset? loupe; // pri tahani bodu lupa v rohu
 }
 
@@ -233,8 +244,12 @@ class CameraPainter extends CustomPainter {
     _ghost(c, s);
     _grid(c, s);
     if (v.level) _level(c, s);
+    if (v.tube) _tubes(c, s);
+    if (v.bubble) _bubble(c, s);
+    if (v.degrees) _numbers(c, s);
     _dots(c, s);
     _points(c, s);
+    _tilt(c, s);
     _loupe(c, s);
     _meter(c, s);
     final h = v.histogram;
@@ -290,6 +305,187 @@ class CameraPainter extends CustomPainter {
 
     line(near, 0.24, 0.3, flat ? accent : Colors.white70, 2);
     line(r, 0.06, 0.22, flat ? accent : Colors.white, 2);
+  }
+
+  static const _fluid = Color(0xFFB9E334); // zeleny lih ve vodovaze
+  static String _deg(double d) {
+    final t = d.abs() < 0.05 ? '0.0' : d.toStringAsFixed(d.abs() < 99.95 ? 1 : 0);
+    return '${decimals(d > 0.05 ? '+$t' : t.replaceFirst('-', '\u2212'))}°';
+  }
+
+  void _text(Canvas c, String t, Offset at, {Color color = Colors.white, double size = 12, double align = 0}) {
+    final p = TextPainter(
+        text: TextSpan(
+            text: t,
+            style: TextStyle(
+                color: color,
+                fontSize: size,
+                height: 1.15,
+                fontFamily: platformFont('Helvetica Neue'),
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [ui.FontFeature.tabularFigures()],
+                shadows: const [Shadow(blurRadius: 4), Shadow(blurRadius: 2)])),
+        textDirection: TextDirection.ltr)
+      ..layout();
+    p.paint(c, at - Offset(p.width * align, 0));
+  }
+
+  /// Sklenena trubice s bublinou. [dev] je odchylka ve stupnich, bublina jde na vyssi stranu.
+  void _vial(Canvas c, Offset at, double dev, {bool up = false, bool cap = true}) {
+    const w = 116.0, h = 20.0, b = 27.0, full = 8.0;
+    final ok = dev.abs() < 0.5;
+    c.save();
+    c.translate(at.dx, at.dy);
+    if (up) c.rotate(-pi / 2);
+    final glass = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: w, height: h), const Radius.circular(h / 2));
+    c.drawRRect(glass.inflate(2.5), Paint()..color = Colors.black54);
+    c.drawRRect(
+        glass,
+        Paint()
+          ..shader = ui.Gradient.linear(const Offset(0, -h / 2), const Offset(0, h / 2),
+              [const Color(0xF2E4FF7A), _fluid.withOpacity(0.92), const Color(0xF2648A12)], const [0, 0.45, 1]));
+    final x = (dev / full).clamp(-1.0, 1.0).toDouble() * (w - b - 6) / 2;
+    final air = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, -1), width: b, height: h - 6), const Radius.circular(9));
+    c.drawRRect(air, Paint()..color = const Color(0xCCF8FFE0));
+    c.drawRRect(
+        air,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = const Color(0x99506A10));
+    c.drawLine(Offset(x - 7, -4.5), Offset(x + 5, -4.5), Paint()..strokeWidth = 1.8..strokeCap = StrokeCap.round..color = Colors.white);
+    for (final k in const [-1.0, 1.0]) {
+      c.drawLine(Offset(k * 16, -h / 2), Offset(k * 16, h / 2), Paint()..strokeWidth = 1.6..color = Colors.black87);
+    }
+    c.drawRRect(
+        glass.inflate(1.2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = ok ? Colors.white : Colors.black54);
+    c.restore();
+  }
+
+  /// Dve trubice jako na skutecne vodovaze: dole naklon do strany, vlevo sklon objektivu.
+  void _tubes(Canvas c, Size s) {
+    final p = v.pose;
+    if (p == null) return;
+    final (side, tip) = levelOf(p, v.turn, v.front);
+    c.save();
+    c.translate(s.width / 2, s.height / 2);
+    c.rotate(v.turn * pi / 2);
+    final b = v.turn.isOdd ? Size(s.height, s.width) : s;
+    _vial(c, Offset(0, b.height / 2 - (v.turn == 0 ? 62 : 24)), side);
+    _vial(c, Offset(-b.width / 2 + (v.turn.isEven ? 24 : 62), 0), tip, up: true);
+    c.restore();
+  }
+
+  /// Kruhova vodovaha: funguje i pri foceni kolmo dolu na stul.
+  void _bubble(Canvas c, Size s) {
+    final p = v.pose;
+    if (p == null) return;
+    const r = 31.0, full = 8.0;
+    final (side, tip) = levelOf(p, v.turn, v.front);
+    final o = Offset(r + 12, 54 + r);
+    var d = Offset(side, -tip) / full;
+    if (d.distance > 1) d = d / d.distance;
+    final a = v.turn * pi / 2;
+    d = Offset(d.dx * cos(a) - d.dy * sin(a), d.dx * sin(a) + d.dy * cos(a));
+    final ok = side.abs() < 0.5 && tip.abs() < 0.5;
+    c.drawCircle(o, r + 2.5, Paint()..color = Colors.black54);
+    c.drawCircle(
+        o,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(
+              o - const Offset(8, 10), r * 1.5, [const Color(0xF2E4FF7A), _fluid.withOpacity(0.92), const Color(0xF2648A12)], const [0, 0.5, 1]));
+    final at = o + d * (r - 11);
+    c.drawCircle(at, 9, Paint()..color = const Color(0xCCF8FFE0));
+    c.drawCircle(at - const Offset(3, 3), 2, Paint()..color = Colors.white);
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = Colors.black87;
+    c.drawCircle(o, 11, ink);
+    c.drawCircle(at, 9, ink..strokeWidth = 0.8);
+    c.drawCircle(
+        o,
+        r + 1,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = ok ? Colors.white : Colors.black54);
+  }
+
+  void _numbers(Canvas c, Size s) {
+    final p = v.pose;
+    if (p == null) return;
+    final (side, _) = levelOf(p, v.turn, v.front);
+    final y = s.height - (s.width >= 340 && !v.low ? 38 : 84);
+    _text(c, '${tr('Náklon')} ${_deg(side)}', Offset(9, y), size: 11.5);
+    _text(c, '${tr('Sklon')} ${_deg(p.pitch(v.front))}', Offset(9, y + 15), size: 11.5);
+  }
+
+  /// Hlidani uhlu: telefon natocit tak, aby terc sedl do krouzku uprostred.
+  void _tilt(Canvas c, Size s) {
+    final t = v.tilt;
+    if (t == null) return;
+    final o = s.center(Offset.zero);
+    const r = 24.0;
+    final main = t.level ? accent : Colors.white;
+    final k = max(7.0, s.height * 0.017);
+    var d = Offset(t.markX, t.markY) * k;
+    final far = min(s.width, s.height) * 0.38;
+    if (d.distance > far) d = d * (far / d.distance);
+
+    Path wings(double from, double to) => Path()
+      ..moveTo(-to, 0)
+      ..lineTo(-from, 0)
+      ..moveTo(from, 0)
+      ..lineTo(to, 0)
+      ..moveTo(0, -from)
+      ..lineTo(0, -from - 7);
+    // pevny krouzek uprostred, v ose sveta
+    final a = v.turn * pi / 2;
+    c.save();
+    c.translate(o.dx, o.dy);
+    c.rotate(a);
+    _pen(c, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)), main, 2);
+    _pen(c, wings(r + 5, r + 26), main, 2);
+    c.restore();
+    // terc: kam ma objektiv mirit a jak ma byt telefon natoceny
+    c.save();
+    c.translate(o.dx + d.dx, o.dy + d.dy);
+    c.rotate(a + (t.roll ?? 0) * pi / 180);
+    if (!t.level) _pen(c, wings(r + 5, r + 26), accent, 2.4);
+    c.drawCircle(Offset.zero, t.level ? 8 : 10, Paint()..color = Colors.black45);
+    c.drawCircle(Offset.zero, t.level ? 6.5 : 8.5, Paint()..color = accent);
+    c.restore();
+
+    final roll = t.roll;
+    final low = o.dy + r + 34;
+    _text(
+        c,
+        t.level
+            ? tr('ÚHEL SEDÍ')
+            : roll == null
+                ? '${tr('Mimo o')} ${_deg(t.aim).replaceFirst('+', '')}'
+                : '${tr('Sklon')} ${_deg(t.pitch)}   ${tr('Náklon')} ${_deg(roll)}',
+        Offset(o.dx, low),
+        color: main,
+        align: 0.5);
+    // krok pri foceni dokola
+    final go = t.toGo, turned = t.turned;
+    if (go == null || turned == null) return;
+    const w = 168.0;
+    final y = low + 22, x = o.dx - w / 2, goal = w * 0.8;
+    final hit = t.stepOk;
+    final fill = (goal * turned.abs() / v.tiltStep).clamp(0.0, w).toDouble();
+    c.drawRect(Rect.fromLTWH(x - 1.5, y - 1.5, w + 3, 9), Paint()..color = Colors.black54);
+    c.drawRect(Rect.fromLTWH(x, y, fill, 6), Paint()..color = hit ? accent : Colors.white);
+    c.drawRect(Rect.fromLTWH(x + goal - 1, y - 5, 2, 16), Paint()..color = accent);
+    _text(c, '${_deg(turned.abs()).replaceFirst('+', '')} / ${decimals(v.tiltStep.toStringAsFixed(0))}°', Offset(o.dx, y + 13),
+        color: hit ? accent : Colors.white, align: 0.5);
   }
 
   /// Lupa: okoli tazeneho bodu zvetsene, prst ho jinak zakryva.

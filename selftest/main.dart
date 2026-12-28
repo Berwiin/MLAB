@@ -586,6 +586,28 @@ Future<void> _run() async {
       ..dots = [for (var i = 0; i < 9; i++) Dot(Offset(0.2 + i * 0.07, 0.8 - (i < 5 ? i : 8 - i) * 0.1), i ~/ 5)]);
     await _wait(1200);
     await shot('31_fotak_zamek');
+    // vodovaha a hlidani uhlu ze skutecnych cidel
+    c.edit(() {
+      c.panel = 5;
+      c.setup
+        ..level = true
+        ..tube = true
+        ..bubble = true
+        ..degrees = true;
+    });
+    c.setTilt(true);
+    c.holdAngle();
+    await _wait(700);
+    final pose = c.view.pose;
+    if (Platform.isAndroid) {
+      check(pose != null, 'poloha telefonu chybi');
+      final up = pose!.upX * pose.upX + pose.upY * pose.upY + pose.upZ * pose.upZ;
+      check((up - 1).abs() < 0.01, 'smer nahoru ma delku $up');
+      check(c.view.tilt?.level == true, 'telefon stoji, uhel ma sedet: ${c.view.tilt?.aim} ${c.view.tilt?.roll}');
+    }
+    final tilt = pose == null ? 'bez polohy' : 'sklon ${pose.pitch(false).toStringAsFixed(1)} naklon ${pose.roll?.toStringAsFixed(1)} gyro ${pose.gyro}';
+    await shot('31_fotak_naklon');
+    c.setTilt(false);
     c.unlock();
     c.toggleLock();
     await _wait(800);
@@ -603,7 +625,7 @@ Future<void> _run() async {
     await shot('32_fotak_fotky');
     _nav.currentState!.popUntil((r) => r.isFirst);
     await _wait(800);
-    return 'obraz $raw ${rawFps.toStringAsFixed(1)} fps, s efekty $small ${fxFps.toStringAsFixed(1)} fps, fotka ${src.w}x${src.h} > ${done.w}x${done.h}';
+    return 'obraz $raw ${rawFps.toStringAsFixed(1)} fps, s efekty $small ${fxFps.toStringAsFixed(1)} fps, fotka ${src.w}x${src.h} > ${done.w}x${done.h}, $tilt';
   }, timeout: 180);
 
   await _write(true);
