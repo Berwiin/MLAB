@@ -44,11 +44,21 @@
       ],
       "versions": [
         {
+          "version": "1.2.0",
+          "buildVersion": "23",
+          "date": "2026-12-28T21:20:19Z",
+          "localizedDescription": "• Foťák má novou záložku NÁKLON: čára horizontu, vodováha s bublinou v trubici, kruhová bublina pro focení shora a náklon ve stupních\n• Hlídání úhlu: první fotka určí náklon a u dalších terč ukáže, jak telefon natočit, aby byl úhel pořád stejný. Zapne se i tlačítkem Úhel v overlay\n• Focení dokola, třeba kolem sklenice: měří, o kolik ses pootočil, a ukáže, kdy je čas na další fotku\n• Fotit samo: jakmile úhel i krok sedí a telefon chvíli držíš, fotka se udělá sama\n\n• New TILT tab in the camera: horizon line, spirit level tubes, a round bubble for shooting from above and tilt in degrees\n• Hold angle: the first photo sets the tilt, then a target shows how to turn the phone so the angle stays the same. The Angle button in the overlay turns it on too\n• Orbit shooting, for example around a glass: it measures how far you have turned and shows when to take the next photo\n• Auto shot: once the angle and the step match and you hold the phone still, the photo takes itself",
+          "downloadURL": "https://github.com/TheBerwin/MLAB/releases/download/v1.2.0/MLAB.ipa",
+          "size": 25469024,
+          "sha256": "d35c4852dbf991577beaac5f7b432953b21809a9c92573442970fdaf3e9b681f",
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.1.1",
           "buildVersion": "22",
           "date": "2026-12-27T15:35:30Z",
           "localizedDescription": "• Foťák: žádné tlačítko už neutíká za pravý okraj obrazovky\n• Overlay má průhlednost, kontrast, jas a hrany vidět najednou, klepnutí na název hodnotu vrátí\n• Vzhledy a efekty mají tlačítko Vše, které je ukáže všechny v mřížce\n• Všechny mřížky foťáku a ořezu jsou vidět najednou\n• Editor v telefonu má všechny záložky vidět najednou, s ikonou\n\n• Camera: no button runs off the right edge of the screen any more\n• Overlay shows opacity, contrast, brightness and edges at once, tap a name to reset its value\n• Looks and effects have an All button that shows every one of them in a grid\n• All camera and crop grids are visible at once\n• The phone editor shows all tabs at once, each with an icon",
-          "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.1/MLAB.ipa",
+          "downloadURL": "https://github.com/TheBerwin/MLAB/releases/download/v1.1.1/MLAB.ipa",
           "size": 25398756,
           "sha256": "606e28f40a19be7045815c14d32aa215b52205f72037946efb21f8fcd279450b",
           "minOSVersion": "15.0"
@@ -58,7 +68,7 @@
           "buildVersion": "21",
           "date": "2026-12-27T13:45:53Z",
           "localizedDescription": "• Nové efekty Pauzovací papír a Sledování\n• Foťák: druhá spoušť udělá z fotky rovnou další overlay, náhled overlay s očičkem, kontrast, jas a hrany\n• Foťák: body v šesti tvarech, různě velké a spojené čarami, náhledy efektů a intenzita\n• Úvod: hlavička stojí, připnutí až 6 fotek, hromadné mazání\n• Kopírování všech úprav na další fotku\n• 8 jazyků\n• Počítač: nastavení hned vpravo nebo v plovoucím okně, složky stejných efektů, obrysy masek, mřížky u ořezu\n\n• New Trace paper and Tracking effects\n• Camera: a second shutter turns the photo into the next overlay, overlay preview with a switch, contrast, brightness and edges\n• Camera: points in six shapes, any size and joined with lines, effect previews and intensity\n• Home: fixed header, up to 6 pinned photos, delete many at once\n• Copy all edits to another photo\n• 8 languages\n• Desktop: settings open at once or float in a window, folders of equal effects, mask outlines, crop grids",
-          "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.0/MLAB.ipa",
+          "downloadURL": "https://github.com/TheBerwin/MLAB/releases/download/v1.1.0/MLAB.ipa",
           "size": 25397288,
           "sha256": "887d947a8692d871cc875c04370969ec7b611ecc1db14e6af59b928aeb0639b2",
           "minOSVersion": "15.0"
@@ -68,7 +78,7 @@
           "buildVersion": "19",
           "date": "2026-12-24T00:06:44Z",
           "localizedDescription": "• Foťák s živými efekty, overlay, body a mřížkami\n• Plynulé přehrávání videa přes proxy a mnohem rychlejší export\n• Efekty se ve videu hýbou samy\n• Nová obrazovka exportu s předvolbami rozlišení\n\n• Camera with live effects, overlay, points and grids\n• Smooth video playback through proxies and much faster export\n• Effects move by themselves in video\n• New export screen with resolution presets",
-          "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.0.0/MLAB.ipa",
+          "downloadURL": "https://github.com/TheBerwin/MLAB/releases/download/v1.0.0/MLAB.ipa",
           "size": 27840856,
           "sha256": "784acc0558a07059c8d7a46fc481401b12d9cda1497110b756338cdde3434fec",
           "minOSVersion": "15.0"
@@ -83,11 +93,11 @@
           "NSPhotoLibraryUsageDescription": "Výběr fotek a videí k úpravě. Choosing photos and videos to edit."
         }
       },
-      "version": "1.1.1",
-      "versionDate": "2026-12-27T15:35:30Z",
-      "versionDescription": "• Foťák: žádné tlačítko už neutíká za pravý okraj obrazovky\n• Overlay má průhlednost, kontrast, jas a hrany vidět najednou, klepnutí na název hodnotu vrátí\n• Vzhledy a efekty mají tlačítko Vše, které je ukáže všechny v mřížce\n• Všechny mřížky foťáku a ořezu jsou vidět najednou\n• Editor v telefonu má všechny záložky vidět najednou, s ikonou\n\n• Camera: no button runs off the right edge of the screen any more\n• Overlay shows opacity, contrast, brightness and edges at once, tap a name to reset its value\n• Looks and effects have an All button that shows every one of them in a grid\n• All camera and crop grids are visible at once\n• The phone editor shows all tabs at once, each with an icon",
-      "downloadURL": "https://github.com/Berwiin/MLAB/releases/download/v1.1.1/MLAB.ipa",
-      "size": 25398756
+      "version": "1.2.0",
+      "versionDate": "2026-12-28T21:20:19Z",
+      "versionDescription": "• Foťák má novou záložku NÁKLON: čára horizontu, vodováha s bublinou v trubici, kruhová bublina pro focení shora a náklon ve stupních\n• Hlídání úhlu: první fotka určí náklon a u dalších terč ukáže, jak telefon natočit, aby byl úhel pořád stejný. Zapne se i tlačítkem Úhel v overlay\n• Focení dokola, třeba kolem sklenice: měří, o kolik ses pootočil, a ukáže, kdy je čas na další fotku\n• Fotit samo: jakmile úhel i krok sedí a telefon chvíli držíš, fotka se udělá sama\n\n• New TILT tab in the camera: horizon line, spirit level tubes, a round bubble for shooting from above and tilt in degrees\n• Hold angle: the first photo sets the tilt, then a target shows how to turn the phone so the angle stays the same. The Angle button in the overlay turns it on too\n• Orbit shooting, for example around a glass: it measures how far you have turned and shows when to take the next photo\n• Auto shot: once the angle and the step match and you hold the phone still, the photo takes itself",
+      "downloadURL": "https://github.com/TheBerwin/MLAB/releases/download/v1.2.0/MLAB.ipa",
+      "size": 25469024
     }
   ],
   "news": []
