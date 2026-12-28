@@ -6,6 +6,10 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      mac:
+        description: 'Ktery Mac: kdyz macos-15 nejde sehnat, ma macos-15-intel vlastni frontu'
+        default: 'macos-15'
 
 permissions:
   contents: write
@@ -60,7 +64,7 @@ jobs:
   # iOS i macOS na jednom Macu: volnych Macu ma GitHub malo a dve ulohy cekaly dvakrat
   apple:
     needs: test
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

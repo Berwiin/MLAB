@@ -8,6 +8,9 @@ on:
       only:
         description: 'Jen nektere systemy (napr. windows,macos), prazdne = vsechny'
         default: ''
+      mac:
+        description: 'Ktery Mac: kdyz macos-15 nejde sehnat, ma macos-15-intel vlastni frontu'
+        default: 'macos-15'
 
 permissions:
   contents: write
@@ -67,7 +70,7 @@ jobs:
 
   ios:
     if: inputs.only == '' || contains(inputs.only, 'ios')
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -82,7 +85,7 @@ jobs:
 
   macos:
     if: inputs.only == '' || contains(inputs.only, 'macos')
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
